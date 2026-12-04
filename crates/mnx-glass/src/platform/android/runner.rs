@@ -109,7 +109,6 @@ pub fn run_with(app: AndroidApp, mut user: impl GlassApp, cfg: GlassConfig) {
             if !active {
                 continue;
             }
-            idle = false;
             clock.resume();
         }
         let dt = clock.tick();

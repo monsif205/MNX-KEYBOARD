@@ -73,7 +73,7 @@ jobs:
           ALIGN=$(readelf -lW "$SO" | awk '/LOAD/ {print $NF; exit}')
           echo "LOAD align $ALIGN"
           [ "$((ALIGN))" -ge 16384 ] || { echo "::error::$SO not 16KB aligned"; exit 1; }
-          nm -D "$SO" | grep -E "Java_com_mnx_keyboard_Native_native" | tee jni-symbols.txt
+          nm -D "$SO" | grep -E "Java_com_mnx_keyboard_MnxIme_native" | tee jni-symbols.txt
           [ "$(wc -l < jni-symbols.txt)" -eq 8 ] || { echo "::error::expected 8 JNI entry points"; exit 1; }
           ls -la "$SO"
 
