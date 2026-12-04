@@ -1,0 +1,13 @@
+0017 - Last-resort crash report (the app stopped opening)
+Why: after 0016 the app no longer opens, and an app that dies at start-up cannot show its own log.
+What: the report is built and shown by plain Android code, independent of the Rust library.
+ - MnxApplication.kt: default uncaught-exception handler writes java-crash.txt (files dir).
+ - Report.kt: on the next launch, collects java-crash.txt, ApplicationExitInfo of the last runs
+   (reason, status, description; for native crashes and ANR the readable strings of the system trace:
+   library and function names), Rust crash.txt and the tail of mnx.log (the breadcrumbs).
+ - MnxApp.kt: if a bad exit (signal, crash, native crash, ANR, init failure) is new since the last
+   acknowledgement, or if loadLibrary / nativeCreate / nativeView throws, a plain screen shows the report
+   with "Copy report" and "Open the app". The library is now loaded in onCreate inside try/catch.
+ - native callbacks are skipped while the Rust side is not started.
+Cost: two more small Kotlin classes (diagnostics only, no app logic); this is the reason they exist.
+Limits: ApplicationExitInfo needs Android 11+ (target is 15+); the native trace is binary, only strings are shown.

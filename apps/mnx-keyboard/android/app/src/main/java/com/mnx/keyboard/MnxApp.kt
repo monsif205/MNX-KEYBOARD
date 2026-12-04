@@ -1,13 +1,21 @@
 package com.mnx.keyboard
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
+import android.graphics.Typeface
 import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
 
 /**
  * The settings screen's host. Like MnxIme it holds no logic: Rust builds the
@@ -25,25 +33,71 @@ class MnxApp : Activity(), SurfaceHolder.Callback, View.OnTouchListener {
     private external fun nativeBack(): Boolean
     private external fun nativeDestroy()
 
-    companion object {
-        init {
-            System.loadLibrary("mnx_keyboard")
-        }
-    }
+    // false while the crash report is on screen or when the Rust side failed to start
+    private var started = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        nativeCreate()
-        setContentView(nativeView())
+        if (Report.pending(this)) {
+            showReport()
+            return
+        }
+        try {
+            System.loadLibrary("mnx_keyboard")
+            nativeCreate()
+            setContentView(nativeView())
+            started = true
+        } catch (t: Throwable) {
+            Report.record(filesDir, t, "MnxApp.onCreate")
+            showReport()
+        }
+    }
+
+    /** Plain Android screen with the crash report, shown when the normal screen cannot be trusted. */
+    private fun showReport() {
+        val report = Report.build(this)
+        val text = TextView(this).apply {
+            this.text = report
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(24, 16, 24, 16)
+        }
+        val copy = Button(this).apply {
+            this.text = "Copy report"
+            setOnClickListener {
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("MNX report", report))
+                Toast.makeText(this@MnxApp, "Copied", Toast.LENGTH_SHORT).show()
+            }
+        }
+        val go = Button(this).apply {
+            this.text = "Open the app"
+            setOnClickListener {
+                Report.acknowledge(this@MnxApp)
+                recreate()
+            }
+        }
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(copy, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(go, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            fitsSystemWindows = true
+            addView(buttons)
+            addView(ScrollView(this@MnxApp).apply { addView(text) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        setContentView(root)
     }
 
     override fun onResume() {
         super.onResume()
-        nativeVisible(true)
+        if (started) nativeVisible(true)
     }
 
     override fun onPause() {
-        nativeVisible(false)
+        if (started) nativeVisible(false)
         super.onPause()
     }
 
@@ -51,21 +105,21 @@ class MnxApp : Activity(), SurfaceHolder.Callback, View.OnTouchListener {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        nativeIntent(intent)
+        if (started) nativeIntent(intent)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        nativeConfig()
+        if (started) nativeConfig()
     }
 
     @Deprecated("Back is forwarded to Rust")
     override fun onBackPressed() {
-        if (!nativeBack()) super.onBackPressed()
+        if (!started || !nativeBack()) super.onBackPressed()
     }
 
     override fun onDestroy() {
-        nativeDestroy()
+        if (started) nativeDestroy()
         super.onDestroy()
     }
 
