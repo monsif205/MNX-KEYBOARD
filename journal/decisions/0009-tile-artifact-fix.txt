@@ -1,0 +1,16 @@
+0009 Fix: square tiles and light cones inside melted glass
+
+Report (A06 screenshot): with high LIQUID / BEVEL / REFRACT and zoomed in, the melted glass showed square blocks with straight edges, and swirls where light gathered.
+
+Reproduced headless with LIQUID 120, BEVEL 90, REFRACT 120: same tiles.
+
+Cause
+- The bevel normal weighted each axis by max(q + band, 0)^3. That weight turns on along straight, axis-aligned lines. In a merged group each shape adds its normal with smooth-union weight h, which stays large far from the shape when LIQUID is high. So the borders of each shape's weight region showed up as square tiles.
+- Where melted normals cancel (necks, centres of round shapes) the direction is undefined. Refraction and directional light then swirled into cones.
+
+Fix (shaders/ui.wgsl, rrect_normal + shade_glass)
+- New normal, defined and continuous everywhere: outside, the exact distance gradient; inside, a softmax blend of the two edge directions (width 12% of the short side) so the diagonal crease turns smoothly. The union of these is the true gradient of the smooth union, so no tiles at any setting.
+- Confidence z: drops only deep inside round shapes. Group coherence = |blended normal| * confidence.
+- Refraction, zoom, dispersion and directional light are all scaled by coherence, so they fade where no direction exists instead of swirling.
+
+Verified headless: max settings clean (no tiles, no cones), default settings unchanged, 0 validation errors.

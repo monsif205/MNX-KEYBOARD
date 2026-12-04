@@ -1,0 +1,28 @@
+[package]
+name = "mnx-glass"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[features]
+# Surface-less device + validation layer, for CI and offline rendering.
+headless = []
+
+[dependencies]
+ash.workspace = true
+log.workspace = true
+jni.workspace = true
+rustybuzz.workspace = true
+unicode-bidi.workspace = true
+image.workspace = true
+
+[build-dependencies]
+naga = { version = "30", features = ["wgsl-in", "spv-out"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity.workspace = true
+ndk.workspace = true
+ndk-sys = "0.6"
+android_logger.workspace = true

@@ -1,0 +1,13 @@
+0005 iOS style glass + honest GPU timing
+
+Problem (A06 screenshot): milky flat glass, rainbow rings, GPU 16.33 ms (99%) that was really vsync wait.
+
+Changes
+- Frame split in two submits: offscreen (scene + blur) before acquire, present (compose) after. GPU ms = sum of both spans, vsync excluded.
+- Shader: circular bevel lens (1 - sqrt(1 - s^2)) so light bends only near the rim like iOS; flat clear center with one sample; dispersion capped; highlight compression; thin front/back rim specular; fresnel; touch glow.
+- Material defaults: clear (blur 0.18, tint 0.04, refraction 34, saturation 1.5). frosted() for HUD/panels.
+- Merge group: up to 16 shapes (circles + rounded rects). The card is in the group so it melts into drops.
+- Springs: card swell on grab + jelly stretch with speed, chip press bounce, slider knob grow.
+
+Verified: headless lavapipe 720x1600, 60 frames, 0 validation errors.
+Pending: real numbers from A06.

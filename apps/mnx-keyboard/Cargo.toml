@@ -1,0 +1,19 @@
+[package]
+name = "mnx-keyboard"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+mnx-glass = { path = "../../crates/mnx-glass" }
+log.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni.workspace = true
+ndk.workspace = true
+android_logger.workspace = true
+

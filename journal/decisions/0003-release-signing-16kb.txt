@@ -1,0 +1,47 @@
+MNX-GLASS DECISION 0003 - RELEASE SIGNING, 16KB PAGES, CPU TUNING
+Date: 2026-11-27
+
+CI RESULT BEFORE THIS STEP
+  Library and demo compiled in release for aarch64-linux-android.
+  cargo-apk stopped: no release keystore configured.
+
+SIGNING (.github/workflows/android.yml, step "Release keystore")
+  cargo-apk 0.10 reads CARGO_APK_RELEASE_KEYSTORE and
+  CARGO_APK_RELEASE_KEYSTORE_PASSWORD (verified in cargo-apk source apk.rs).
+  1. If repo secrets MNX_KEYSTORE_B64 and MNX_KEYSTORE_PASSWORD exist,
+     the permanent key is decoded and used. Same key every build, so
+     installed apps update in place.
+  2. Otherwise CI generates a throwaway RSA-4096 key with a random password
+     and prints a warning. The APK is installable but cannot update a
+     build signed with a different key.
+  The password is masked in logs. No key or password is ever committed.
+
+16KB PAGE SIZE (.cargo/config.toml)
+  Android 15 devices may run with 16KB memory pages. Native libraries
+  must have LOAD segments aligned to 16KB or they fail to load there.
+  Linker flag: -z max-page-size=16384.
+  CI step "Verify APK" reads every .so with readelf and fails the build
+  if any LOAD alignment is below 16384, and runs apksigner verify.
+
+CPU TUNING (.cargo/config.toml)
+  target-cpu=cortex-a55. Helio G85 = 2x Cortex-A75 + 6x Cortex-A55;
+  A55 code runs correctly on A75, and every arm64 device on Android 15 is
+  ARMv8.2+ class, so this enables v8.2 instructions (dotprod, fp16) safely
+  for the target range.
+
+PERMANENT KEY (one time, by Monsif)
+  keytool -genkeypair -keystore mnx-release.jks -alias mnx -keyalg RSA
+          -keysize 4096 -validity 10000 -dname "CN=Monsif"
+  base64 -w0 mnx-release.jks  -> secret MNX_KEYSTORE_B64
+  keystore password           -> secret MNX_KEYSTORE_PASSWORD
+  Keep mnx-release.jks backed up offline: losing it means no app updates.
+
+CI FIX (same day): Verify APK picked two files
+  cargo-apk leaves mnx-glass-demo-unaligned.apk next to the final APK, so
+  the glob matched both and apksigner/unzip received two paths.
+  Now: exact path target/release/apk/mnx-glass-demo.apk, unaligned file
+  deleted, zipalign -c 4 check added, apksigner run with
+  --enable-native-access to silence the JDK restricted-method warning,
+  upload restricted to the final APK and fails if it is missing.
+  .gitignore now excludes *.jks and *.keystore so the release key can
+  never be committed by accident.

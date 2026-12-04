@@ -1,0 +1,151 @@
+name: keyboard
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add aarch64-linux-android
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/cargo-ndk
+            target
+          key: kb-${{ runner.os }}-${{ hashFiles('**/Cargo.toml', '**/Cargo.lock', '.cargo/config.toml') }}
+
+      - name: Keyboard logic tests
+        run: cargo test --release -p mnx-keyboard
+
+      - name: Headless renders + Vulkan validation (lavapipe)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q mesa-vulkan-drivers vulkan-validationlayers
+          export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json
+          run() { name=$1; shift; env MNX_APP=keyboard "$@" cargo run --release -p glass-headless -- kb-$name.ppm 1080 816 40; }
+          run dark-en MNX_THEME=dark MNX_HOLD_KEY=g
+          run light-en MNX_THEME=light MNX_HOLD_KEY=g
+          run dark-ar MNX_THEME=dark MNX_KB_LANG=ar MNX_HOLD_KEY=ب
+          run light-ar MNX_THEME=light MNX_KB_LANG=ar MNX_KB_SHIFT=once
+          run dark-sym MNX_THEME=dark MNX_KB_LAYER=sym
+          run light-more MNX_THEME=light MNX_KB_LAYER=more
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keyboard-renders
+          path: kb-*.ppm
+
+      - name: Android check
+        run: cargo check -p mnx-glass -p mnx-keyboard --target aarch64-linux-android
+
+      - name: Android SDK packages
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null
+          "$SDKM" --install "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          test -f "$ANDROID_NDK_LATEST_HOME/source.properties"
+
+      - name: Install cargo-ndk
+        run: command -v cargo-ndk || cargo install cargo-ndk --locked
+
+      - name: Build the Rust library
+        run: |
+          cargo ndk -t arm64-v8a -o apps/mnx-keyboard/android/app/src/main/jniLibs build --release -p mnx-keyboard
+          SO=apps/mnx-keyboard/android/app/src/main/jniLibs/arm64-v8a/libmnx_keyboard.so
+          test -f "$SO"
+          ALIGN=$(readelf -lW "$SO" | awk '/LOAD/ {print $NF; exit}')
+          echo "LOAD align $ALIGN"
+          [ "$((ALIGN))" -ge 16384 ] || { echo "::error::$SO not 16KB aligned"; exit 1; }
+          nm -D "$SO" | grep -E "Java_com_mnx_keyboard_Native_native" | tee jni-symbols.txt
+          [ "$(wc -l < jni-symbols.txt)" -eq 8 ] || { echo "::error::expected 8 JNI entry points"; exit 1; }
+          ls -la "$SO"
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.MNX_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.MNX_KEYSTORE_PASSWORD }}
+        run: |
+          KS="$RUNNER_TEMP/mnx-release.jks"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$KS"
+            PASS="$KEYSTORE_PASS"
+          else
+            PASS="$(openssl rand -hex 24)"
+            keytool -genkeypair -keystore "$KS" -storepass "$PASS" -keypass "$PASS" \
+              -alias mnx -keyalg RSA -keysize 4096 -validity 10000 \
+              -dname "CN=MNX Keyboard CI" > /dev/null 2>&1
+            echo "::warning::No MNX_KEYSTORE_B64 secret: APK signed with a throwaway key"
+          fi
+          echo "::add-mask::$PASS"
+          echo "MNX_KS=$KS" >> "$GITHUB_ENV"
+          echo "MNX_KS_PASS=$PASS" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build the APK
+        run: gradle -p apps/mnx-keyboard/android assembleRelease --no-daemon
+
+      - name: Verify APK
+        run: |
+          APK=apps/mnx-keyboard/android/app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          "$BT/zipalign" -c -P 16 4 "$APK"
+          java --enable-native-access=ALL-UNNAMED -jar "$BT/lib/apksigner.jar" verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          "$BT/aapt2" dump badging "$APK" | grep -E "package:|sdkVersion|native-code"
+          "$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml | grep -E "BIND_INPUT_METHOD|android.view.InputMethod"
+          cp "$APK" MNX-KEYBOARD.apk
+          sha256sum MNX-KEYBOARD.apk | tee MNX-KEYBOARD.apk.sha256
+          ls -la MNX-KEYBOARD.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MNX-KEYBOARD
+          path: MNX-KEYBOARD.apk
+          if-no-files-found: error
+
+      # Automatic release: every push to the default branch (and a manual run)
+      # publishes a new GitHub Release named MNX-KEYBOARD with the APK attached.
+      - name: Release tag
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
+        run: echo "TAG=keyboard-v0.1.${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - name: Publish release
+        if: env.TAG != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: MNX-KEYBOARD ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          body: |
+            MNX-KEYBOARD: iOS-style liquid glass system keyboard (Rust, Android 15+).
+            Install the APK, then enable it in Settings > Keyboards > Manage keyboards.
+            Build ${{ github.run_number }}, commit ${{ github.sha }}.
+          files: |
+            MNX-KEYBOARD.apk
+            MNX-KEYBOARD.apk.sha256
+          fail_on_unmatched_files: true

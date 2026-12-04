@@ -1,0 +1,10 @@
+[package]
+name = "glass-headless"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mnx-keyboard = { path = "../../apps/mnx-keyboard" }
+mnx-glass = { path = "../../crates/mnx-glass", features = ["headless"] }

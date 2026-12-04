@@ -1,0 +1,24 @@
+0006 Widget kit, icons, adaptive legibility, idle rendering
+
+Goal: move from a demo to a toolkit apps can be built on (iOS 26 style).
+
+A06 result before this step: 60 FPS, GPU 15.50 ms (94%) at max settings (BLUR L5, REFRACT 60, DISPERSE 1, LIQUID 60).
+Seen problem: colour fringes and a pinch where two melted shapes meet.
+
+Library
+- ui/icon.rs: Icon enum. Icons are SDF strokes in the UI shader (KIND_ICON 5): crisp at any size, no texture, no memory.
+  Home, Grid, Search, Sliders, Person, Plus, Drop, Dot.
+- ui/lens.rs: Lens, the shared liquid selection pill: slides on a jelly spring, stretches with speed, swells while held.
+- ui/tabbar.rs: TabBar, floating glass pill of tabs (icon + label) with a draggable lens, plus a round glass action button. Returns TabEvent.
+- ui/toggle.rs: Toggle, iOS switch; the knob becomes a glass lens while held; tap or drag.
+- ui/segmented.rs: Segmented, glass track with a draggable lens.
+- material.adapt (0..1): pulls the glass interior to a mid tone so white text stays readable over any backdrop (the main complaint about iOS 26 Liquid Glass). frosted() turns it on.
+- Neck fix: group field returns coherence (length of the blended normal). Where melted normals disagree, refraction drops to 35% and dispersion to 0, so no fringes or pinch.
+- GlassApp::animating(): when false and no touch, the loop polls every 250 ms without rendering. A still screen costs no GPU work.
+
+Demo
+- Tab bar: HOME (scene only), GLASS (8 sliders), WIDGETS (3 toggles, CLEAR/FROST/TINTED presets, tint chips).
+- The drop button pauses the animation; once paused and untouched for 1.2 s the app goes idle.
+
+Verified: headless lavapipe 720x1600, 60 frames, tab drag to WIDGETS, 0 validation errors.
+Pending: A06 numbers for this build.

@@ -1,0 +1,11 @@
+0007 Every control makes a big difference
+
+Problem: Monsif said the sliders barely changed the look.
+Cause: the material blur was fixed at 0.18, so BLUR only changed pyramid depth that the glass hardly used; ranges were narrow; dispersion capped at 0.22.
+
+Changes
+- 12 sliders (6 rows): BLUR (pyramid depth), FROST (how much of the blur the glass shows, 0 clear .. 1 frosted), REFRACT 0..150 px, BEVEL rim width 4..90 px, DISPERSE (cap raised to 0.6), ZOOM (new), CORNER 0..100, TINT 0..1, SHINE 0..4 (rim also widens), SATURATE 0..3, LIQUID 0..120, SPEED 0..4.
+- New material.zoom: convex magnification of the whole body. Sampled toward the interior in proportion to depth (n * d * zoom), so it works on single shapes and on melted groups alike.
+- Frosted panels keep zoom 0 and refraction <= 60 px so text panels stay calm.
+
+Verified: headless 60 frames on GLASS tab, 0 validation errors.

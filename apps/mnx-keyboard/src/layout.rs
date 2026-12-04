@@ -1,0 +1,118 @@
+//! Key tables: which keys each layer has, how wide they are, what they type.
+//! Pure data. Widths are weights: a row's keys share the row width by weight,
+//! rows with a smaller total are centred (the iOS look of the A-row).
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lang {
+    En,
+    Ar,
+}
+
+impl Lang {
+    pub fn next(self) -> Lang {
+        match self {
+            Lang::En => Lang::Ar,
+            Lang::Ar => Lang::En,
+        }
+    }
+
+    pub fn code(self) -> u8 {
+        self as u8
+    }
+
+    pub fn from_code(c: u8) -> Lang {
+        if c == 1 {
+            Lang::Ar
+        } else {
+            Lang::En
+        }
+    }
+
+    pub fn is_arabic(self) -> bool {
+        self == Lang::Ar
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layer {
+    Letters,
+    Symbols,
+    MoreSymbols,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Types text: (normal, shifted).
+    Char(&'static str, &'static str),
+    Shift,
+    Backspace,
+    /// "123" on letters, "ABC" on symbol layers.
+    Symbols,
+    /// "#+=" on the first symbol layer, "123" on the second.
+    MoreSymbols,
+    Space,
+    Enter,
+    Globe,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Def {
+    pub kind: Kind,
+    pub w: f32,
+}
+
+pub type Row = &'static [Def];
+
+const fn c(a: &'static str) -> Def {
+    Def { kind: Kind::Char(a, a), w: 1.0 }
+}
+
+const fn cs(a: &'static str, b: &'static str) -> Def {
+    Def { kind: Kind::Char(a, b), w: 1.0 }
+}
+
+const fn cw(a: &'static str, w: f32) -> Def {
+    Def { kind: Kind::Char(a, a), w }
+}
+
+const fn k(kind: Kind, w: f32) -> Def {
+    Def { kind, w }
+}
+
+const EN_1: Row = &[cs("q", "Q"), cs("w", "W"), cs("e", "E"), cs("r", "R"), cs("t", "T"), cs("y", "Y"), cs("u", "U"), cs("i", "I"), cs("o", "O"), cs("p", "P")];
+const EN_2: Row = &[cs("a", "A"), cs("s", "S"), cs("d", "D"), cs("f", "F"), cs("g", "G"), cs("h", "H"), cs("j", "J"), cs("k", "K"), cs("l", "L")];
+const EN_3: Row = &[k(Kind::Shift, 1.5), cs("z", "Z"), cs("x", "X"), cs("c", "C"), cs("v", "V"), cs("b", "B"), cs("n", "N"), cs("m", "M"), k(Kind::Backspace, 1.5)];
+const EN_4: Row = &[k(Kind::Symbols, 1.4), k(Kind::Globe, 1.1), cw(",", 0.9), k(Kind::Space, 3.6), cw(".", 0.9), k(Kind::Enter, 2.1)];
+
+const AR_1: Row = &[cs("ض", "ً"), cs("ص", "ٌ"), cs("ث", "ٍ"), cs("ق", "َ"), cs("ف", "ُ"), cs("غ", "ِ"), cs("ع", "ّ"), cs("ه", "ْ"), cs("خ", "ٰ"), cs("ح", "ء"), cs("ج", "أ"), cs("د", "إ")];
+const AR_2: Row = &[cs("ش", "آ"), cs("س", "؟"), cs("ي", "؛"), cs("ب", "!"), cs("ل", ":"), cs("ا", "٪"), cs("ت", "ـ"), cs("ن", "-"), cs("م", "/"), cs("ك", "("), cs("ط", ")"), cs("ذ", "\"")];
+const AR_3: Row = &[k(Kind::Shift, 1.5), c("ئ"), c("ؤ"), c("ر"), c("لا"), c("ى"), c("ة"), c("و"), c("ز"), c("ظ"), k(Kind::Backspace, 1.5)];
+const AR_4: Row = &[k(Kind::Symbols, 1.6), k(Kind::Globe, 1.3), cw("،", 1.0), k(Kind::Space, 4.0), cw(".", 1.0), k(Kind::Enter, 3.1)];
+
+const S1_EN_1: Row = &[c("1"), c("2"), c("3"), c("4"), c("5"), c("6"), c("7"), c("8"), c("9"), c("0")];
+const S1_EN_2: Row = &[c("-"), c("/"), c(":"), c(";"), c("("), c(")"), c("$"), c("&"), c("@"), c("\"")];
+const S1_AR_1: Row = &[c("١"), c("٢"), c("٣"), c("٤"), c("٥"), c("٦"), c("٧"), c("٨"), c("٩"), c("٠")];
+const S1_AR_2: Row = &[c("-"), c("/"), c(":"), c("؛"), c("("), c(")"), c("﷼"), c("&"), c("@"), c("\"")];
+const S1_3: Row = &[k(Kind::MoreSymbols, 1.5), cw(".", 1.4), cw("،", 1.4), cw("؟", 1.4), cw("!", 1.4), cw("'", 1.4), k(Kind::Backspace, 1.5)];
+const S1_3_EN: Row = &[k(Kind::MoreSymbols, 1.5), cw(".", 1.4), cw(",", 1.4), cw("?", 1.4), cw("!", 1.4), cw("'", 1.4), k(Kind::Backspace, 1.5)];
+const SYM_4: Row = &[k(Kind::Symbols, 1.4), k(Kind::Globe, 1.1), k(Kind::Space, 5.4), k(Kind::Enter, 2.1)];
+
+const S2_1: Row = &[c("["), c("]"), c("{"), c("}"), c("#"), c("%"), c("^"), c("*"), c("+"), c("=")];
+const S2_2: Row = &[c("_"), c("\\"), c("|"), c("~"), c("<"), c(">"), c("€"), c("£"), c("¥"), c("•")];
+const S2_3: Row = &[k(Kind::MoreSymbols, 1.5), cw(".", 1.4), cw(",", 1.4), cw("?", 1.4), cw("!", 1.4), cw("'", 1.4), k(Kind::Backspace, 1.5)];
+
+/// Rows of a layer in a language.
+pub fn rows(lang: Lang, layer: Layer) -> [Row; 4] {
+    match (layer, lang) {
+        (Layer::Letters, Lang::En) => [EN_1, EN_2, EN_3, EN_4],
+        (Layer::Letters, Lang::Ar) => [AR_1, AR_2, AR_3, AR_4],
+        (Layer::Symbols, Lang::En) => [S1_EN_1, S1_EN_2, S1_3_EN, SYM_4],
+        (Layer::Symbols, Lang::Ar) => [S1_AR_1, S1_AR_2, S1_3, SYM_4],
+        (Layer::MoreSymbols, _) => [S2_1, S2_2, S2_3, SYM_4],
+    }
+}
+
+/// Sum of weights of the widest row of the layer: the width of one unit is the board width over this.
+pub fn columns(rows: &[Row; 4]) -> f32 {
+    rows.iter().map(|r| r.iter().map(|d| d.w).sum::<f32>()).fold(0.0, f32::max)
+}

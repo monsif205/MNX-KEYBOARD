@@ -1,0 +1,55 @@
+0011 - Layout, text input, multi line text, navigation, permissions, glass reflections
+
+Glass (shaders/ui.wgsl)
+- Edge reflection: near the rim (fresnel = s^3 * coherence) the glass samples the
+  backdrop outside its own edge along the normal and mixes it in, so the rim picks
+  up neighbouring colours like iOS glass.
+- Caustic band: a thin bright ring inside the bevel, scaled by specular.
+
+Layout (ui/layout.rs)
+- Flex column/row with padding, insets, gap, cross and main alignment.
+- Sizes: Fixed, Fill(weight), Percent. Helpers: stack (anchor in area), grid cell.
+- Tests in tests/layout.rs.
+
+Keys and platform
+- input/key.rs: Key enum (Char, Backspace, Delete, Enter, arrows, Home, End).
+- platform/ops.rs: Platform trait (show_keyboard, has_permission,
+  request_permission) and NullPlatform for desktop/headless.
+- platform/jni_ops.rs: JNI calls on the activity: checkSelfPermission,
+  requestPermissions, finish. Built on every target so it is type checked on host.
+- Android input maps hardware/IME key events to Key; printable keys go through
+  the device key character map. Back key reaches GlassApp::back; if the app
+  returns false the activity finishes.
+- Permission results are cached 700 ms and invalidated on resume, so a grant
+  from the system dialog is seen right after returning.
+- Limit: NativeActivity only sees key events. Some IMEs (especially for Arabic
+  or with prediction) commit text without key events. Full IME text needs an
+  InputConnection, which is the next step for text input.
+
+Text
+- text/wrap.rs: greedy word wrap on shaped widths, paragraphs on '\n', long
+  words break between characters. Returns byte ranges (used for the caret).
+- TextSystem::draw_wrapped / wrapped_height / line_height(px*1.35), is_rtl.
+- SceneInput::paragraph draws wrapped text in the current layer.
+
+TextField (ui/textfield.rs)
+- Single or multi line, glass background, placeholder, blinking caret (RTL aware).
+- Tap to focus raises the keyboard; tap outside or Enter (single line) blurs.
+
+Navigation (ui/nav.rs)
+- Navigator: push/pop on a spring, page above slides in from the right, page
+  below parallaxes 30% left and dims. Edge swipe (left 6%) drags back; release
+  past half or with speed pops.
+
+Demo
+- Menu item NOTES pushes a form (title + multi line body) then a reading page.
+- Root overlay hides once the notes page covers more than half of it.
+- PHOTOS asks READ_MEDIA_IMAGES on first open and rescans when granted.
+- Back closes, in order: focused field / notes page, photo viewer, sheet.
+
+Verification
+- clippy clean on the workspace.
+- Headless: MNX_SCRIPT=notes opens the menu, pushes Notes, focuses the title and
+  types "Hello glass مرحبا" through Key events; 0 validation errors. The
+  default script (PHOTOS) also passes with 0 validation errors.
+- Not verified on device yet: JNI permission dialog, soft keyboard, back key.

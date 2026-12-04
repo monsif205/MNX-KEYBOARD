@@ -1,0 +1,56 @@
+0012 - Physical glass: rim profiles, Snell refraction, 3D light, tilt, coloured
+shadows, caustics, vibrancy, ripple, jelly, shape morph, better blur, backdrop reuse
+
+Instance grew to 6 x vec4 (96 bytes). p3 = profile, ior, blur falloff.
+
+1. Rim profile and real refraction (shaders/ui.wgsl)
+- Profile enum: Circle, Squircle (default, iOS like: flat top, thin steep rim),
+  Convex (soft dome), Concave (bends the other way).
+- profile_slope(s) gives the surface slope across the band; snell_bend turns it
+  into sideways travel with tan(incident - refracted), refracted from Snell with
+  the material's ior. ior 1.0 = no bend, 1.5 glass, 2.4 diamond.
+- Dispersion now bends each channel by its own amount (red least, blue most).
+
+2. Light
+- Surface normal in 3D from the profile slope; Blinn highlight (power 60) from
+  two lights. FrameUniforms gains light2 and light.w = light height.
+- anim/tilt.rs: Tilt turns gravity into tilt relative to how the phone is held
+  (the rest pose follows slowly), moves the main light and places a counter light.
+- Platform::gravity(): Android reads the GRAVITY sensor, else ACCELEROMETER,
+  through the NDK sensor queue on the app looper (platform/android/sensors.rs).
+  The A06 has no gyroscope; gravity/accelerometer is enough for tilt light.
+
+3. Coloured shadow and caustics
+- DrawList::glass_shadow: shadow tinted with the blurred colours seen through
+  the glass plus a soft bright focus ring inside it.
+
+4. Morph and liquid motion
+- anim/morph.rs ShapeMorph: four edges on springs of different stiffness, so a
+  shape flows between any two rects/radii and bulges while moving.
+
+5. Live motion
+- anim/jelly.rs Jelly: press squash, speed stretch, poke wobble for any rect.
+- anim/ripple.rs Ripple: ring of bent light running out from a touch through
+  all glass (uniform ripple: x, y, radius, strength).
+
+6. Vibrancy and material levels
+- TextStyle.vibrancy, DrawList::icon_vibrant / glyph_vibrant: colour pulled from
+  the blurred backdrop and lifted.
+- GlassMaterial::ultra_thin, thin, regular, thick, clear.
+
+7. Blur
+- Downsample is now 13 taps in overlapping boxes (no blocky flicker on thin
+  bright details). blur_falloff: frost grows toward the middle, rim stays clear.
+
+8. Performance
+- Renderer keys the backdrop (time, spread, levels, extent, content instances);
+  when nothing changed and no uploads are pending, the offscreen scene and blur
+  pass is skipped and the previous pyramid reused. Tiling was not done.
+
+Demo: IOR and FALLOFF sliders, 5 material levels, profile segmented control,
+tilt light, press ripple, coloured shadow under the card, vibrant notes title.
+Jelly and ShapeMorph are library APIs, not yet shown in the demo.
+
+Verification: clippy clean; headless home/glass/widgets/notes all 0 validation
+errors. Android sensor code checked against ndk-sys 0.6 bindings but not built
+for Android here (no Android target in this sandbox) and not run on device.

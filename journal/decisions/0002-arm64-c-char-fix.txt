@@ -1,0 +1,39 @@
+MNX-GLASS DECISION 0002 - ARM64 c_char FIX AND ANDROID API AUDIT
+Date: 2026-11-27
+
+PROBLEM
+  CI failed on aarch64-linux-android: extension name vectors were typed
+  *const i8. On arm64, C char is unsigned, so ash expects *const u8.
+  The host (x86_64) check passed because char is signed there.
+
+FIX
+  src/vk/loader.rs   extension list typed Vec<*const c_char> (std::ffi::c_char)
+  src/vk/device.rs   extension array typed [*const c_char; 1]
+  Rule from now on: every C string pointer uses std::ffi::c_char, never i8/u8.
+
+AUDIT DONE AGAINST THE REAL CRATE SOURCES
+  android-activity 0.6.1: MainEvent variants (InitWindow, TerminateWindow,
+    WindowResized, ConfigChanged, Resume, Pause, GainedFocus, LostFocus,
+    Destroy), poll_events callback, input_events_iter + InputIterator::next,
+    InputStatus at crate root: all match runner.rs.
+  ndk 0.9.0: same version android-activity uses, so NativeWindow types match;
+    ptr() and width()/height() signatures match window.rs.
+  android_logger 0.15.1: init_once, with_tag, with_max_level match.
+  ash 0.38: AndroidSurfaceCreateInfoKHR::window takes *mut ANativeWindow,
+    the .cast() in window.rs is correct.
+
+ALSO
+  physical.rs: map_or(true, ..) replaced by is_none_or (clippy).
+  Host check and clippy: clean.
+
+CI RESULT AFTER FIX
+  Android check passed: the c_char fix is confirmed on aarch64.
+
+CI FIX (same day): APK step could not find the NDK
+  Cause: ${{ env.ANDROID_NDK_LATEST_HOME }} reads workflow-level env, which
+  is empty; the runner variable is only visible inside shell steps.
+  .github/workflows/android.yml now:
+    - installs platforms;android-35 and build-tools;35.0.0 with sdkmanager
+    - exports ANDROID_NDK_ROOT from the shell into GITHUB_ENV
+    - fails early if NDK source.properties is missing
+    - unsets deprecated ANDROID_SDK_ROOT so only ANDROID_HOME is used

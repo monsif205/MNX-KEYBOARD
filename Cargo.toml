@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = ["crates/mnx-glass", "apps/mnx-keyboard", "tools/glass-headless", "tools/mnx-keygen"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "LicenseRef-Proprietary"
+publish = false
+
+[workspace.dependencies]
+ash = "0.38"
+log = "0.4"
+android-activity = { version = "0.6", features = ["native-activity"] }
+ndk = "0.9"
+android_logger = "0.15"
+jni = "0.22"
+rustybuzz = "0.20"
+unicode-bidi = "0.3"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

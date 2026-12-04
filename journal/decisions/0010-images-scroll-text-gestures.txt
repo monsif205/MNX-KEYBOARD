@@ -1,0 +1,37 @@
+0010 The four foundations for real apps: images, scroll, text, gestures
+
+1. Images
+- glass/atlas.rs (CPU): one 2048x2048 sRGB atlas shared by glyphs and thumbnails. Top 512 rows shelf-packed for glyphs; the rest is 48 square 256 px thumbnail cells recycled least-recently-used. Uploads are queued, not done immediately.
+- glass/photo.rs: PhotoSlot, one 2048x2048 texture for the full screen photo.
+- glass/gpu_atlas.rs: owns both textures plus a growable staging buffer per frame slot. Queued uploads are recorded at the start of the offscreen phase (barrier, copies, barrier), so no queue waits mid-frame.
+- vk/descriptors: bindings 5 (atlas) and 6 (photo). vk/upload: cleared_rgba(). Textures are sRGB so photos are linearised on sampling like the rest of the pipeline.
+- media/decode.rs: JPEG / PNG / WebP (image crate, decoders only) to a square centre-cropped thumbnail or a fit-inside full image.
+- media/loader.rs: one worker thread decodes (and runs Source::Generate closures), so the UI thread never stalls.
+- media/store.rs: ImageStore. thumb(key, src) starts a decode on first call and returns the atlas rect when ready. open_photo() fills the photo slot.
+- Shader KIND_IMAGE 6: rounded-corner image from atlas or photo.
+
+2. Content layer (makes the glass real for apps)
+- Until now glass only bent the generated background. Photos drawn in the UI pass were not under the glass optically.
+- SceneInput.content is a second DrawList drawn INSIDE the offscreen scene pass (new `content` pipeline = UI shader on the offscreen render pass), before the blur pyramid. Glass in the overlay now refracts, frosts and disperses photos and lists. Layer::Content / Layer::Overlay picks where helpers draw.
+
+3. Scroll with clipping
+- DrawList push_clip / pop_clip produce batches. compose::batches turns them into scissored draws (draw_all). Used by both layers.
+- ui/scroll.rs: Scroll follows the finger, keeps momentum (decay 2/s, close to iOS normal rate), rubber-bands past the ends (resistance = derivative of the iOS curve), springs back critically damped, reports taps that did not scroll, and a touch while coasting stops it instead of tapping.
+
+4. Smooth text, Arabic, RTL
+- text/fonts.rs: uses the device's own fonts (Roboto, Noto Naskh Arabic on Android; DejaVu on Linux for the headless check). The app ships no font files.
+- text/shape.rs: unicode-bidi visual runs, per-character face fallback, rustybuzz shaping (Arabic joining forms, ligatures, kerning).
+- text/cache.rs: each (face, glyph, size) is rasterised once (fontdue) into the atlas glyph band; when full it resets.
+- Shader KIND_TEXT 7: coverage from atlas alpha.
+- API: scene.label(rect, TextStyle::new(px, color).align(..), text). Align has logical Start/End and physical Left/Right/Center.
+
+5. Gestures and viewer
+- input/gesture.rs: Gestures tracks every finger; reports pan, pinch scale, rotation of the first two, plus single / double tap.
+- ui/viewer.rs: Viewer opens from the tapped cell's rect into fit-to-screen on a spring. Pinch zooms around the fingers (overshoot allowed, springs back to 1..5), pan when zoomed with edge clamping, double tap zooms 2.5x toward the tap, swipe sideways for next / previous, drag down shrinks, fades the backdrop and dismisses.
+
+Demo: 4th tab PHOTOS. A 3-column grid scrolls under a glass header that bends the photos. Labels in English and Arabic. Tapping opens the viewer.
+Sources: camera folder if readable, otherwise 90 generated images (made on the worker thread).
+
+Limit found: reading /sdcard/DCIM needs the READ_MEDIA_IMAGES runtime permission. A pure NativeActivity cannot show the permission prompt without a Java call, so on the phone the demo will show generated images until a JNI permission request is added.
+
+Verified headless: PHOTOS tab, scroll drag with momentum, tap opens the viewer with the full image; Arabic joins correctly; 0 validation errors.

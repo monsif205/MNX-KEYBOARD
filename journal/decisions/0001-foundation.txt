@@ -1,0 +1,49 @@
+MNX-GLASS DECISION 0001 - FOUNDATION
+Date: 2026-11-27
+
+WHAT WAS BUILT (stage 1)
+  A Rust workspace with the library crate mnx-glass and a demo app glass-demo.
+  The demo opens a NativeActivity (no Java/Kotlin code, has_code=false),
+  creates a Vulkan device on the window and clears the screen every frame.
+
+FILES
+  Cargo.toml                         workspace, shared deps, release profile (fat LTO, abort, strip)
+  crates/mnx-glass/src/lib.rs        crate root
+  src/error.rs                       GlassError, one type for the whole library
+  src/vk/mod.rs                      Vulkan module root, FRAMES_IN_FLIGHT = 2
+  src/vk/loader.rs                   loads libvulkan, creates instance (API capped at 1.1)
+  src/vk/surface.rs                  SurfaceSource trait, keeps vk/ platform neutral
+  src/vk/physical.rs                 GPU + graphics/present queue family selection
+  src/vk/device.rs                   logical device + queue
+  src/vk/swapchain.rs                swapchain create/destroy, format/extent choice, image views
+  src/vk/commands.rs                 command pool + per-frame buffers
+  src/vk/sync.rs                     per-frame fences/semaphores, per-image render semaphores
+  src/vk/context.rs                  Gpu: ownership and teardown order, swapchain rebuild
+  src/vk/frame.rs                    render loop step, FrameRecorder trait, ClearRecorder
+  src/platform/android/window.rs     ANativeWindow -> VkSurfaceKHR
+  src/platform/android/runner.rs     lifecycle loop, GlassApp trait
+  apps/glass-demo                    cdylib android_main, APK metadata (minSdk 35)
+  .github/workflows/android.yml      host check, android check, release APK artifact
+
+DECISIONS
+  1. ash directly, no wgpu: full control of memory, subpasses and barriers,
+     required for the tile-memory glass pipeline planned in later stages.
+  2. API version capped at 1.1: universal on Android 15 devices; newer
+     features will be enabled per device through extension queries.
+  3. NativeActivity via android-activity: zero Java in the APK.
+  4. Pre-rotation: swapchain uses the surface currentTransform so the
+     compositor never rotates our frames. Later stages must apply the
+     matching rotation in their vertex transform (Swapchain.transform).
+  5. Render-finished semaphores are per swapchain image, not per frame,
+     so a semaphore is never reused while the presentation engine holds it.
+  6. FIFO present mode: always available, vsync-locked, lowest power.
+  7. Gpu is dropped on TerminateWindow and rebuilt on InitWindow, which is
+     the only correct behaviour when Android destroys the surface.
+
+VERIFIED
+  Host cargo check: clean, zero warnings.
+  Android target: checked by CI (target unavailable in the authoring sandbox).
+
+NEXT STAGE
+  graph/: render graph with automatic barriers and subpass merging,
+  then glass/: backdrop capture and blur pyramid.

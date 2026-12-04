@@ -1,0 +1,131 @@
+0014 - MNX Keyboard (system keyboard, iOS-style liquid glass)
+Date: 2026-12-04
+
+WHY THIS EXISTS
+The user wanted a keyboard (an Android input method that works in every app,
+chosen in system settings), not a calculator. The calculator (0013) stays as a
+separate app; its engine and the library work are reused.
+
+STEP 1 - Architecture decision (the one place Kotlin is unavoidable)
+Android only accepts a keyboard as a subclass of InputMethodService, a Java
+class. Rust cannot define it. Decision: one small Kotlin layer (about 200 lines
+in 4 files) that does only three things: host a SurfaceView and give its
+Surface to Rust, forward touches, and type what Rust asks for into the
+InputConnection. Everything else is Rust: layouts, logic, animation, Vulkan
+drawing, languages. No AndroidX, no Play Services, no WebView.
+Files: android/app/src/main/java/com/mnx/keyboard/{Native,SurfaceHost,MnxIme,SetupActivity}.kt
+
+STEP 2 - Layout tables (src/layout.rs)
+Pure data, widths as weights. English QWERTY (iOS shape, plus "," and "." next
+to space). Arabic 12-column layout (ض ص ث ق ف غ ع ه خ ح ج د / ش س ي ب ل ا ت ن م
+ك ط ذ / ئ ؤ ر لا ى ة و ز ظ). The Arabic Shift key opens an alternate layer with
+tashkeel (fatha, damma, kasra, tanween, shadda, sukun, dagger alif), hamza forms
+and punctuation. Symbol layers: numbers/punctuation (Arabic-Indic digits in
+Arabic) and more symbols. Glyphs the bundled fonts lack (U+0671, U+FD3E/F) were
+replaced after a render showed empty boxes.
+
+STEP 3 - Logic (src/board.rs, tests/board.rs)
+Shift: once / caps lock (double tap within 0.35 s). Double space gives ". " and
+a capital. Auto-capital at the start of a field when the field asks for it
+(getCursorCapsMode) and after a sentence end. Backspace fires on touch, repeats
+after 0.42 s, speeds up after 12 repeats. Globe cycles languages; a 0.45 s hold
+asks Android for the next keyboard. Return label follows the editor action
+(return, go, search, send, next, done; Arabic labels too). Numeric fields open
+on the symbols layer. 7 tests pass.
+Output goes through a Sink trait (commit text, backspace, enter, switch) so the
+same logic runs on the phone and in tests.
+
+STEP 4 - Touch model (src/geometry.rs, src/app.rs)
+Letters fire when the finger lifts; sliding to another key moves the choice
+(iOS behaviour). Shift, Backspace and the layer keys act on touch. Gaps between
+keys belong to the nearest key so no tap is lost. Up to 5 fingers at once, for
+fast typing. Preview bubble over the held letter.
+
+STEP 5 - Look (src/palette.rs) and the user's correction
+First version used a quiet grey backdrop. User corrected: keep the coloured
+backdrop, keys must be WHITE glass in Light and BLACK glass in Dark, and it must
+really be liquid glass like iOS. Done: black tint alpha 0.52 (dark), white tint
+alpha 0.64 (light) over the coloured backdrop, so refraction, frost and rim
+light stay visible. Light backdrop colours made stronger so the bending shows.
+Ink: near-black in Light, white in Dark. Backdrop does not move (no streaks, no
+drift), so an idle keyboard draws nothing.
+Library additions: icons Shift, ShiftOn, CapsLock, Backspace, Globe in
+shaders/ui.wgsl (polygon distance helper sd_poly7; WGSL generics need bool
+sub-expressions in parentheses/separate lets, fixed).
+
+STEP 6 - Android bridge in Rust (src/android/)
+bridge.rs: 7 JNI entry points (nativeCreate, Surface, Touch, Visible, Start,
+Dark, Destroy) that only send messages on a channel.
+runner.rs: a render thread that blocks on the channel when nothing animates
+(zero CPU/GPU idle), builds Vulkan on the surface when it arrives and drops it
+when it goes. surfaceDestroyed is synchronous: the bridge waits (max 700 ms) for
+the thread to release the surface, because Android requires it.
+ime.rs: global reference to the service; typing, haptics, theme flag.
+Kotlin methods called by Rust hop to the main thread in order (Handler).
+
+STEP 7 - Verification done here
+- cargo test --workspace passes (keyboard 7, calc engine, raster, etc.).
+- Headless renders (lavapipe), validation errors 0: dark/light, English/Arabic,
+  symbols, held key preview.
+- The Android-only Rust files cannot compile here (ndk-sys refuses non-Android
+  hosts; no Android target available). Instead ime.rs, bridge.rs and runner.rs
+  were type-checked on the host against the REAL jni 0.22 and mnx-glass crates
+  with only two things stubbed (NativeWindow, with the real ndk 0.9 signature
+  of from_surface, and AndroidWindow). Zero errors, zero warnings.
+- Kotlin and Gradle were NOT compiled here. CI (.github/workflows/keyboard.yml)
+  builds libmnx_keyboard.so with cargo-ndk, checks 16 KB alignment and the 7 JNI
+  symbols, builds the APK with Gradle 8.9 / AGP 8.7.3, verifies signature,
+  zipalign -P 16 and the manifest.
+
+KNOWN LIMITS / OPEN ITEMS
+- Real RAM on the A06 is not measured. The Mali driver baseline is unknown here.
+  Measure: adb shell dumpsys meminfo com.mnx.keyboard (TOTAL PSS) after typing.
+- Start-up latency: Vulkan is rebuilt each time the keyboard is shown (surface
+  is destroyed on hide). If it feels slow on the A06, next step is a pipeline
+  cache or keeping the device alive between shows.
+- No suggestions bar, no emoji, no long-press accents, no clipboard in v1.
+- Arabic font is loaded at start (needed for the Arabic layer); English-only
+  use pays this RAM too.
+- APK has no launcher icon yet (default). Release build is signed with the CI
+  key (throwaway unless MNX_KEYSTORE_B64 is set).
+- Switching on: open the app once (it jumps to keyboard settings), enable MNX
+  Keyboard, then pick it from the keyboard switcher.
+
+STEP 8 (2026-12-04) - Kotlin cut to a single forwarding class
+User asked whether Kotlin can be dropped completely. Answer: not completely.
+Android instantiates the keyboard from a class named in the manifest and that
+class must exist as bytecode (dex) and extend InputMethodService; there is no
+native service host (android-activity covers activities only). Generating that
+dex from Rust is possible in theory but cannot be verified here and a mistake
+means the keyboard never starts, so it was not chosen.
+Decision: reduce Kotlin to the minimum. Removed Native.kt, SurfaceHost.kt,
+SetupActivity.kt. What remains is ONE file, MnxIme.kt (about 100 lines, no
+logic): it implements SurfaceHolder.Callback and View.OnTouchListener itself and
+forwards each callback to Rust through 8 native methods; the five methods Rust
+calls back (commitText, backspace, enter, switchKeyboard, haptic) only hop to
+the main thread so typing keeps its order.
+Moved into Rust (bridge.rs): creating the SurfaceView and wiring its listeners,
+sizing it, reading EditorInfo (Return action, field type, capital hint), reading
+MotionEvent pointers, reading the system theme and files dir. Rust now decides
+which editor action Return performs (-1 = new line) and passes it to Kotlin.
+Consequences:
+- No launcher activity any more, so no app icon. Enable the keyboard in system
+  settings (Keyboards / On-screen keyboard / Manage keyboards); it is listed
+  there because the service is declared in the manifest.
+- JNI entry points are now instance methods of MnxIme (8 of them); CI checks 8.
+- bridge.rs was type-checked on the host against the real jni 0.22 crate (same
+  stub method as before): zero errors, zero warnings. Behaviour of the JNI view
+  creation (LayoutParams honoured by the IME window, FindClass of framework
+  classes) can only be confirmed on a device.
+
+STEP 9 (2026-12-04) - Automatic release named MNX-KEYBOARD
+Requested by the user. .github/workflows/keyboard.yml now has permissions
+contents: write and, after the APK is verified, publishes a GitHub Release on
+every push to the default branch and on manual runs (not on pull requests):
+tag keyboard-v0.1.<run number>, title "MNX-KEYBOARD <tag>", assets
+MNX-KEYBOARD.apk and MNX-KEYBOARD.apk.sha256. The release is only created when
+every earlier step (tests, renders, Android check, build, signature, 16 KB
+alignment, manifest) passed. Note: without the MNX_KEYSTORE_B64 and
+MNX_KEYSTORE_PASSWORD repository secrets each build is signed with a new
+throwaway key, so a new release cannot update an installed one (uninstall
+first). Add the two secrets once to fix that.

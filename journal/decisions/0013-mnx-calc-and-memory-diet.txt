@@ -1,0 +1,85 @@
+0013 - MNX Calc and the memory diet of mnx-glass
+Date: 2026-12-03
+
+GOAL
+A full-Rust, Android 15+, iOS-style liquid-glass calculator, Arabic + English,
+Dark + Light, RAM target 50 MB (55 MB acceptable) on Galaxy A06, built on
+mnx-glass. Everything below was done to serve that target.
+
+STEP 1 - GlassConfig (crates/mnx-glass/src/glass/config.rs)
+Why: the library reserved a big atlas, a 2048 px photo texture and a full
+resolution backdrop for every app. A calculator needs none of that.
+What: GlassConfig {atlas_size, glyph_band, photo, backdrop_shift,
+max_instances}. default() keeps the old behaviour, compact() is for small apps
+(atlas 512, band 512, no photo, backdrop at half resolution, 512 instances).
+sanitized() clamps bad values. Atlas, PhotoSlot, GpuAtlas, targets, compose and
+renderer now take their sizes from it. ImageStore has photo_max and a
+cells()==0 guard so a glyph-only atlas never claims a thumbnail cell.
+Staging buffer starts at 64 KB instead of a large fixed block.
+
+STEP 2 - Own glyph rasteriser, fontdue removed (text/raster.rs)
+Why: fontdue cost about 39 MB RSS. It could not be slimmed: turning off its
+substitution loading breaks Arabic joining (it only loads glyphs reachable
+through cmap/GSUB). rustybuzz already does the shaping, so only outline to
+bitmap was missing.
+What: exact signed-area coverage accumulation from ttf-parser outlines.
+Curves are flattened to 0.01 px tolerance (clamped to 64 segments); the first
+version used a coarse tolerance and was about 2x less exact than fontdue,
+fixed. tests/raster.rs compares with a supersampled reference and passes.
+Fonts load lazily per script (text/fonts.rs): Latin always, Arabic only when
+set_arabic(true). Latin candidates: Roboto, Google Sans, DejaVu. Arabic:
+Noto Naskh Arabic UI, Noto Naskh Arabic, Noto Sans Arabic, DejaVu.
+
+STEP 3 - Backdrop palettes (glass/backdrop.rs, uniforms.rs, shaders/scene.wgsl)
+Why: Dark and Light need different colour fields behind the glass, otherwise
+the glass has nothing real to refract in Light.
+What: Backdrop::dark(), light(), mix(), apply(). The palette travels in an
+appended uniform block back[7]; back[0].w == 0 means "no palette" and the
+original demo scene is drawn unchanged. Light palette uses pastel fields and
+slightly darkening dots.
+
+STEP 4 - Platform hooks (platform/ops.rs, jni_ops.rs, android/*)
+Haptic enum (Tap, Confirm, Reject) via JNI performHapticFeedback, data_dir,
+system_dark, system_language, and android::run_with(app, user, cfg). NOTE:
+these Android-only files could not be compiled in the build sandbox (no
+Android Rust target there); API signatures were checked against the
+android-activity 0.6.1 / ndk 0.9.0 sources. CI "Android check" is the gate.
+
+STEP 5 - Calculator engine (apps/mnx-calc/src/engine/)
+decimal.rs: exact decimal, coefficient u128 up to 19 digits, add/sub/mul/div,
+rounding, percent. No binary floating point, so 0.1+0.2 is exactly 0.3.
+format.rs: Lang (En, ArWestern, ArIndic), grouping, decimal and group
+separators per language, scientific notation, LRO/PDF wrapping so numbers read
+left to right inside Arabic.
+state.rs: iOS behaviour. Precedence stack (2+3x4=14), repeated equals, percent
+(on + and - it is a share of the left side: 5+10%=5.5; otherwise /100), C turns
+into AC, sign toggle, swipe delete, 9 typed digits, 10 significant digits in
+results, errors reset on the next key.
+Test fixed once: 1000000000*1000 cannot be typed (9 digit limit), the test now
+uses 999999999*1000 = 9.99999999e11.
+
+STEP 6 - Calculator UI (apps/mnx-calc/src/)
+palette.rs Dark/Light colours and key glass; layout.rs geometry in units of
+width/360; keys.rs key table, press springs (squash 0.90, bouncy release),
+fire on release inside the key (10 unit slop); settings.rs two bytes file
+(theme, language); app.rs wiring. Idle: when nothing moves for 1.2 s the app
+reports animating()==false and the loop sleeps; backdrop time only advances
+while active. Two glass pills on top: theme and language (EN -> ar 123 -> ar
+arabic-indic digits). Display shrinks long numbers (78 -> 30 units) and pops
+slightly on change. Hardware keyboard maps digits, operators, Enter, Backspace.
+Decision: pills use text, not new Sun/Moon icons. Adding icons means touching
+the shader icon table; postponed, no risk taken for a cosmetic gain.
+
+STEP 7 - Verification
+cargo test --workspace passes. tools/glass-headless got an app switch
+(MNX_APP=calc, MNX_THEME, MNX_LANG, MNX_CALC_KEYS, MNX_HOLD, MNX_TAP_LANG).
+Rendered dark/light x EN/AR and Arabic-Indic with a held key: Vulkan
+validation errors 0 in all. 12345678+9.5*3= shows 12,345,706.5. CI now runs the
+engine tests, the four calc renders, the Android check and builds mnx-calc.apk.
+
+KNOWN LIMITS / OPEN ITEMS
+- Real RAM on the A06 is not measured (the sandbox has no Mali driver). Ask:
+  run the APK, read APP MB from the HUD / adb dumpsys meminfo, report back.
+- Android-only code is compiled only in CI.
+- Arabic decimal separator (U+066B) glyph look should be checked on device.
+- v1 has no scientific mode, history or clipboard.

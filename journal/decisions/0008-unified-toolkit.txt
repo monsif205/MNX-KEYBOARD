@@ -1,0 +1,16 @@
+0008 Unified toolkit: theme, prelude, sheet, morph menu, liquid physics
+
+Goal: one coherent library an app imports once and styles from one place.
+
+Library
+- ui/theme.rs: Theme { glass, chrome, accent, text, text_dim, shadow, u }. from_glass() derives the calm text-surface material (chrome) from the content glass; lens(h) builds the selection lens. Widgets take &Theme.
+- prelude.rs: `use mnx_glass::prelude::*;` brings app trait, materials, input, every widget.
+- ui/sheet.rs: Sheet, bottom glass sheet. Rises on a spring, follows the grabber with rubber band past full height, flick velocity projects to detents (half, full) or dismiss. Dims the screen behind. Consumes touches while open.
+- ui/morph.rs: Morph, round glass button that melts into a menu panel (size, corner radius, frost and content ride one spring); icon fades out, items fade in; finger hover shows a lens on the item; release picks.
+- Shader seam fix: the bevel normal used a hard sign per axis, which made a cross seam inside small circles when the rim band reached the center. Smooth sign clamp(p / (r/2)) removes it.
+
+Demo
+- Liquid drops now have physics: spring toward their drifting path, the finger drags the lead drop and shoves the others, so they overshoot, wobble and melt back.
+- Morph menu on the right above the tab bar: OPEN SHEET, PAUSE / PLAY, RESET CARD.
+
+Verified: headless 14 and 60 frames (menu open, sheet open), 0 validation errors.

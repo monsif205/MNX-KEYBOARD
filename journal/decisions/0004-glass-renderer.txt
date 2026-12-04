@@ -1,0 +1,115 @@
+MNX-GLASS DECISION 0004 - GLASS RENDERER, WIDGETS, STATS, HEADLESS VALIDATION
+Date: 2026-11-28
+
+ON-DEVICE RESULT OF STAGE 1
+  Samsung A06: Vulkan device, swapchain and frame loop run; screen shows the
+  clear color. Stage 1 confirmed on hardware.
+
+WHAT THIS STAGE ADDS
+  Real liquid glass, a test bench app with live stats, sliders, buttons,
+  draggable card, merging liquid blobs, and a headless validation run.
+
+FRAME PIPELINE (per frame, 1 command buffer)
+  1. scene pass      animated backdrop -> scene image (full res)
+  2. pyramid down    scene -> L1 (1/2) -> ... -> Ln, 5-tap diamond filter
+  3. pyramid up      Ln -> ... -> L1, 8-tap ring filter; result in L1
+  4. compose pass    swapchain: blit scene, then all UI instances
+  n (blur depth) = 1..5 chosen per frame by the app; spread is a uniform.
+  All passes use LOAD_OP_DONT_CARE (each fully overwrites its target), so
+  tile GPUs never load old contents from RAM.
+
+SHADERS (crates/mnx-glass/shaders/*.wgsl)
+  WGSL compiled to SPIR-V at build time by build.rs with naga (pure Rust,
+  no glslang, no C tool). Y-flip disabled so Vulkan's y-down is native.
+  scene.wgsl  backdrop: color fields, light streaks, dot lattice
+  down.wgsl   pyramid downsample
+  up.wgsl     pyramid upsample
+  blit.wgsl   scene -> swapchain
+  ui.wgsl     one instanced pipeline for 5 primitive kinds:
+              solid (SDF rounded rect), glass, glyph, shadow, liquid
+  Inside the UI shader only textureSampleLevel/textureLoad are used, so
+  sampling is valid in per-instance (non-uniform) branches.
+
+GLASS SHADING (ui.wgsl shade_glass)
+  normal      from the SDF gradient (finite difference)
+  refraction  backdrop sampled at px - n * refraction * edge^2
+  dispersion  R/G/B sampled at 1+d / 1 / 1-d of that shift
+  blur        mix(sharp scene, pyramid L1, blur)
+  saturation, tint, directional rim light (front + back), edge shade,
+  hairline border. Coverage from the SDF gives analytic anti-aliasing.
+LIQUID
+  Up to 8 blobs in the frame uniform block. Distance = polynomial smooth
+  union of circles (smoothness k in px); color = distance-weighted blend
+  of blob colors. One instance covers the area; the same glass shading
+  makes the merged shape refract like one body of liquid.
+
+DESCRIPTORS
+  One set layout for every pipeline: 0 frame UBO, 1 source tex, 2 blurred
+  tex, 3 font atlas, 4 sampler. 11 sets per frame slot (scene, 5 down,
+  5 up, compose). Unused texture bindings point at the font atlas, which
+  is always SHADER_READ_ONLY and never written, so no descriptor ever
+  references an image in a conflicting layout.
+
+SYNC
+  Render pass external dependencies cover RAW (attachment write -> fragment
+  read) and WAR (fragment read -> next write) between passes and across
+  frames in flight, so one set of offscreen targets is shared by both slots.
+  Per-slot: UBO, instance buffer, timestamp queries.
+
+MEMORY / ALLOCATION
+  Offscreen format A2B10G10R10_UNORM_PACK32: 32 bit, mandatory for color
+  attachment + linear filtering, more precision than RGBA8 for blur.
+  Instance buffer 4096 x 80 B per slot, UBO 320 B per slot, mapped once.
+  Per-frame CPU side does no heap allocation: DrawList reuses its Vec,
+  text goes through TextBuf (128 B stack buffer).
+
+FILES ADDED
+  vk/   memory, image (Texture), buffer (MappedBuffer), sampler, renderpass,
+        shader, pipeline, descriptors, timing (GpuTimer), upload, headless
+  glass/ material (GlassMaterial), uniforms (FrameUniforms), targets,
+        pipelines, blur, compose, renderer (GlassRenderer)
+  ui/   rect, prim (Instance), font (own 5x7 glyphs), list (DrawList),
+        textbuf, slider, button
+  stats/ clock (FrameClock), proc (ProcSampler: /proc CPU + RAM)
+  input/ touch; platform/android/input.rs (MotionEvent -> Touch)
+  app.rs GlassApp trait + FrameInput
+  apps/glass-demo: demo, hud, controls, liquid, card, chips, examples/headless
+
+CHANGED
+  vk/context.rs  Gpu split: GpuCore (shared with renderers) + Gpu
+  vk/frame.rs    FrameRecorder now gets core, swapchain, FrameCtx and a
+                 swapchain_changed hook; ClearRecorder removed
+  runner.rs      Live owns renderer (destroyed before device), stats, input
+  swapchain      usage COLOR_ATTACHMENT only
+  demo manifest  portrait; rotation handling comes with the layout system
+
+STATS SHOWN
+  FPS and frame time (smoothed), GPU time from timestamp queries and GPU
+  load = gpu time / frame time, process CPU share of all cores from
+  /proc/self/stat (USER_HZ 100), app RSS, device used/total RAM.
+
+VERIFICATION
+  Host: cargo check + clippy, all targets, zero warnings.
+  Headless: full demo rendered 40 frames on lavapipe under
+  VK_LAYER_KHRONOS_validation with simulated touches: 0 validation errors.
+  The frame was inspected visually. CI now runs this same check and
+  uploads the frame as artifact "headless-frame".
+  Not yet verified: Android-only code paths (input.rs, runner.rs) compile
+  only in CI; behaviour on the A06 GPU needs the device test.
+
+KNOWN LIMITS (next stages)
+  Glass samples the backdrop scene only, not glass drawn beneath it.
+  Text is the 5x7 pixel font; MSDF text is planned.
+  Swapchain pre-rotation is not applied yet (demo locked to portrait).
+
+CI FIX (same day): cargo-apk packaged the headless example
+  cargo-apk builds every example of the APK crate as its own APK and failed
+  looking for libheadless.so. The validation tool moved out of the app crate
+  into its own workspace crate tools/glass-headless (binary), so the APK
+  crate contains only the app. CI runs: cargo run -p glass-headless.
+  Android check now targets mnx-glass and glass-demo only (the headless
+  tool is host-only).
+
+REPOSITORY HISTORY
+  All commits rewritten with Monsif as author and committer; no assistant
+  attribution in commit metadata or messages.

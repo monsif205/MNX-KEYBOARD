@@ -1,0 +1,9 @@
+0015 - Repo split: MNX-KEYBOARD is keyboard only
+Why: the user wanted a clean repo (monsif205/MNX-KEYBOARD) with only the keyboard; the
+calculator and glass-demo were a misunderstanding and must not ship in it.
+What changed:
+ - removed apps/mnx-calc, apps/glass-demo, .github/workflows/android.yml
+ - workspace members: crates/mnx-glass, apps/mnx-keyboard, tools/glass-headless, tools/mnx-keygen
+ - glass-headless now renders the keyboard only (MNX_APP no longer needed)
+ - mnx-keygen: PrivatePkcs8KeyDer now comes from rustls-pki-types (rcgen 0.13 does not re-export it)
+Checked: cargo test --workspace passes, headless keyboard render has no validation errors.
