@@ -9,6 +9,8 @@ build = "build.rs"
 [features]
 # Surface-less device + validation layer, for CI and offline rendering.
 headless = []
+# NativeActivity backend (needs an `android_main`); the keyboard does not use it.
+native-activity = ["dep:android-activity"]
 
 [dependencies]
 ash.workspace = true
@@ -22,7 +24,7 @@ image.workspace = true
 naga = { version = "30", features = ["wgsl-in", "spv-out"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-android-activity.workspace = true
+android-activity = { workspace = true, optional = true }
 ndk.workspace = true
 ndk-sys = "0.6"
 android_logger.workspace = true

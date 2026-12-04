@@ -1,0 +1,10 @@
+0018 - Fix: dlopen failed, cannot locate symbol "android_main"
+Found by the crash report screen (0017) on a Galaxy A06 (Android 16): System.loadLibrary threw UnsatisfiedLinkError.
+Cause: mnx-glass always depended on android-activity (feature native-activity) for its old NativeActivity
+backend. That crate's glue exports ANativeActivity_onCreate, which calls an `android_main` that only
+NativeActivity apps define. The keyboard is not one, so the symbol stayed undefined and loading failed.
+Fix: the NativeActivity backend (input, platform, runner, sensors) is now behind the `native-activity`
+feature of mnx-glass, off by default; android-activity is optional. Only `AndroidWindow` is always built.
+Guard: CI fails if `nm -D --undefined-only` on libmnx_keyboard.so still lists android_main.
+Verified: cargo tree for aarch64-linux-android shows no android-activity under mnx-keyboard.
+Lesson: the host type-check cannot see link-time symbols; the CI nm check now covers it.
