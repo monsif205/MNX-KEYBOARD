@@ -8,3 +8,4 @@ publish.workspace = true
 [dependencies]
 mnx-keyboard = { path = "../../apps/mnx-keyboard" }
 mnx-glass = { path = "../../crates/mnx-glass", features = ["headless"] }
+log = "0.4"

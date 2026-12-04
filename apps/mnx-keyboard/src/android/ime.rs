@@ -96,6 +96,9 @@ impl Platform for ImePlatform {
     fn request_permission(&self, _name: &str) {}
 
     fn haptic(&self, kind: Haptic) {
+        if !crate::settings::get().haptics {
+            return;
+        }
         // android.view.HapticFeedbackConstants: KEYBOARD_TAP 3, CONFIRM 16, REJECT 17
         let code = match kind {
             Haptic::Tap => 3,
@@ -110,6 +113,11 @@ impl Platform for ImePlatform {
     }
 
     fn system_dark(&self) -> Option<bool> {
+        match crate::settings::get().theme {
+            crate::settings::Theme::Dark => return Some(true),
+            crate::settings::Theme::Light => return Some(false),
+            crate::settings::Theme::Auto => {}
+        }
         match self.dark.load(Ordering::Relaxed) {
             1 => Some(true),
             2 => Some(false),

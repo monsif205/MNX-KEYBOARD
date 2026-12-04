@@ -6,6 +6,8 @@ use mnx_glass::ash::vk;
 use mnx_keyboard::board::Shift;
 use mnx_keyboard::layout::{Kind, Lang, Layer};
 use mnx_keyboard::sink::Recorder;
+use mnx_keyboard::host::NoHost;
+use mnx_keyboard::settings_app::SettingsApp;
 use mnx_keyboard::KeyboardApp;
 use mnx_glass::platform::Platform;
 use mnx_glass::app::{FrameInput, GlassApp};
@@ -118,7 +120,7 @@ fn main() {
         images: targets.iter().map(|t| t.image).collect(),
         views: targets.iter().map(|t| t.view).collect(),
     };
-    let mut renderer = GlassRenderer::with_config(core, &sc, mnx_glass::glass::GlassConfig::compact()).expect("renderer");
+    let mut renderer = GlassRenderer::with_config(core, &sc, mnx_glass::glass::GlassConfig { max_instances: 2048, ..mnx_glass::glass::GlassConfig::compact() }).expect("renderer");
 
     let pool_info = vk::CommandPoolCreateInfo::default()
         .queue_family_index(core.queue_family)
@@ -132,7 +134,20 @@ fn main() {
     let fence_info = vk::FenceCreateInfo::default().flags(vk::FenceCreateFlags::SIGNALED);
     let fences: Vec<vk::Fence> = (0..FRAMES_IN_FLIGHT).map(|_| unsafe { device.create_fence(&fence_info, None) }.unwrap()).collect();
 
-    let mut demo: Box<dyn GlassApp> = Box::new(kb_app());
+    let mut demo: Box<dyn GlassApp> = if env_is("MNX_APP", "settings") {
+        let dir = std::env::temp_dir().join("mnx-headless");
+        let _ = std::fs::create_dir_all(&dir);
+        mnx_keyboard::settings::load(&dir);
+        mnx_keyboard::applog::init(&dir, true);
+        log::info!("headless settings render");
+        let mut a = SettingsApp::new(std::sync::Arc::new(NoHost { enabled: true, selected: env_is("MNX_SELECTED", "1"), dir }));
+        if env_is("MNX_PAGE", "log") {
+            a.open_log();
+        }
+        Box::new(a)
+    } else {
+        Box::new(kb_app())
+    };
     let script_platform = ScriptPlatform {
         dark: match std::env::var("MNX_THEME").as_deref() {
             Ok("light") => Some(false),
@@ -166,7 +181,7 @@ fn main() {
             }
         }
         stats.gpu_ms = renderer.gpu_ms();
-        let touches = kb_touches(frame, frames, width as f32, height as f32);
+        let touches = if env_is("MNX_APP", "settings") { Vec::new() } else { kb_touches(frame, frames, width as f32, height as f32) };
         let keys: Vec<mnx_glass::input::Key> = Vec::new();
         let platform: &dyn Platform = &script_platform;
         let input = FrameInput { touches: &touches, dt, time: frame as f32 * dt, width, height, stats: &stats, keys: &keys, platform };

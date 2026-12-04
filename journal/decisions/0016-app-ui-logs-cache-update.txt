@@ -1,0 +1,26 @@
+0016 - Settings app, logs, pipeline cache, in-app update
+Why: the first CI APK crashed on the device and there was no way to see why; the user also
+wanted a complete app (not only an IME), a faster keyboard start-up and updates without GitHub.
+
+Logs (src/applog.rs)
+ - plain text file mnx.log in the private files dir, rotated at 192 KB (mnx.log.old), plus logcat.
+ - switch in the app (Logs > Save log file), persisted in settings.txt; default ON.
+ - panic hook always writes crash.txt (message, thread, backtrace) even with logs off; the app shows
+   "Last crash recorded" and the log page puts the crash first.
+ - breadcrumbs in nativeCreate/View/Start/Surface and in the GPU start-up, so a native crash
+   (signal, driver) still shows the last step reached in the file.
+Settings (src/settings.rs): key=value lines, one shared in-memory copy (service and activity share a process).
+ Theme (auto/dark/light) and haptics are read live by the keyboard.
+Pipeline cache (crates/mnx-glass/src/vk/cache.rs): pipeline.cache in the files dir; loaded before the
+ six pipelines are built, saved after; the driver rejects data from another driver, so stale files are safe.
+ Switch + Clear in the app. Applies the next time the keyboard is shown.
+App screen (src/settings_app.rs, host.rs, android/appbridge.rs, MnxApp.kt): launcher activity, liquid glass
+ cards: setup (enable / choose keyboard), appearance, performance, logs, update. Second Kotlin class, again
+ a pure forwarder; Rust builds the view and calls the system through JNI.
+Update (src/update.rs): GitHub API releases/latest of monsif205/MNX-KEYBOARD (repo must be public),
+ build number = tag number keyboard-v0.1.N = versionCode = MNX_BUILD (CI run number). Download over
+ HTTPS (ureq + rustls), SHA-256 checked against MNX-KEYBOARD.apk.sha256, installed through PackageInstaller;
+ the system confirms on screen. Needs INTERNET and REQUEST_INSTALL_PACKAGES, and the same signing key
+ as the installed build: use the MNX_KEYSTORE secrets, a throwaway key cannot update an older build.
+Known limits: not run on a device yet; UI is English only; insets are constants (top 44u, bottom 48u);
+ theme labels in the segmented control use the library bitmap font.

@@ -45,14 +45,13 @@ jobs:
           run light-ar MNX_THEME=light MNX_KB_LANG=ar MNX_KB_SHIFT=once
           run dark-sym MNX_THEME=dark MNX_KB_LAYER=sym
           run light-more MNX_THEME=light MNX_KB_LAYER=more
+          env MNX_APP=settings MNX_THEME=dark cargo run --release -p glass-headless -- kb-app-dark.ppm 720 1560 20
+          env MNX_APP=settings MNX_THEME=light MNX_PAGE=log cargo run --release -p glass-headless -- kb-app-log.ppm 720 1560 20
 
       - uses: actions/upload-artifact@v4
         with:
           name: keyboard-renders
           path: kb-*.ppm
-
-      - name: Android check
-        run: cargo check -p mnx-glass -p mnx-keyboard --target aarch64-linux-android
 
       - name: Android SDK packages
         run: |
@@ -67,7 +66,7 @@ jobs:
 
       - name: Build the Rust library
         run: |
-          cargo ndk -t arm64-v8a -o apps/mnx-keyboard/android/app/src/main/jniLibs build --release -p mnx-keyboard
+          MNX_BUILD=${{ github.run_number }} cargo ndk -t arm64-v8a -o apps/mnx-keyboard/android/app/src/main/jniLibs build --release -p mnx-keyboard
           SO=apps/mnx-keyboard/android/app/src/main/jniLibs/arm64-v8a/libmnx_keyboard.so
           test -f "$SO"
           ALIGN=$(readelf -lW "$SO" | awk '/LOAD/ {print $NF; exit}')
@@ -107,6 +106,8 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build the APK
+        env:
+          MNX_BUILD: ${{ github.run_number }}
         run: gradle -p apps/mnx-keyboard/android assembleRelease --no-daemon
 
       - name: Verify APK

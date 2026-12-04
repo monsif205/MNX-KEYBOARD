@@ -18,7 +18,7 @@ use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-type JResult<T> = Result<T, jni::errors::Error>;
+pub(crate) type JResult<T> = Result<T, jni::errors::Error>;
 
 struct Host {
     tx: Handle,
@@ -37,7 +37,7 @@ fn send(msg: Msg) {
     }
 }
 
-fn int_field(env: &mut Env, obj: &JObject, name: &'static str) -> JResult<jint> {
+pub(crate) fn int_field(env: &mut Env, obj: &JObject, name: &'static str) -> JResult<jint> {
     let v = match name {
         "imeOptions" => env.get_field(obj, jni_str!("imeOptions"), jni_sig!("I"))?,
         "inputType" => env.get_field(obj, jni_str!("inputType"), jni_sig!("I"))?,
@@ -48,19 +48,19 @@ fn int_field(env: &mut Env, obj: &JObject, name: &'static str) -> JResult<jint> 
     v.i()
 }
 
-fn resources<'l>(env: &mut Env<'l>, service: &JObject) -> JResult<JObject<'l>> {
+pub(crate) fn resources<'l>(env: &mut Env<'l>, service: &JObject) -> JResult<JObject<'l>> {
     env.call_method(service, jni_str!("getResources"), jni_sig!("()Landroid/content/res/Resources;"), &[])?.l()
 }
 
 /// 1 dark, 2 light, from the system configuration.
-fn dark_flag(env: &mut Env, service: &JObject) -> JResult<u8> {
+pub(crate) fn dark_flag(env: &mut Env, service: &JObject) -> JResult<u8> {
     let res = resources(env, service)?;
     let conf = env.call_method(&res, jni_str!("getConfiguration"), jni_sig!("()Landroid/content/res/Configuration;"), &[])?.l()?;
     let night = int_field(env, &conf, "uiMode")? & 0x30;
     Ok(if night == 0x20 { 1 } else { 2 })
 }
 
-fn files_dir(env: &mut Env, service: &JObject) -> JResult<PathBuf> {
+pub(crate) fn files_dir(env: &mut Env, service: &JObject) -> JResult<PathBuf> {
     let dir = env.call_method(service, jni_str!("getFilesDir"), jni_sig!("()Ljava/io/File;"), &[])?.l()?;
     let path = env.call_method(&dir, jni_str!("getAbsolutePath"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
     let path = env.cast_local::<JString>(path)?;
@@ -75,9 +75,11 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeCreate<'a>(mut env: En
         if host.is_some() {
             return Ok(());
         }
-        #[cfg(target_os = "android")]
-        android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("mnx-keyboard"));
         let data = files_dir(env, &service)?;
+        let cfg = crate::settings::load(&data);
+        crate::applog::init(&data, cfg.logs);
+        mnx_glass::vk::cache::set_dir(cfg.cache.then(|| data.clone()));
+        log::info!("nativeCreate: v{}.{}, files {}", crate::VERSION, crate::BUILD, data.display());
         let dark = dark_flag(env, &service)?;
         let svc = Arc::new(Service::new(env, service)?);
         let dark_flag = Arc::new(AtomicU8::new(dark));
@@ -89,10 +91,11 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeCreate<'a>(mut env: En
             .spawn(move || {
                 let app = KeyboardApp::new(Box::new(ImeSink(svc2.clone(), enter2)));
                 let platform = Box::new(ImePlatform { service: svc2, dark: dark2, data });
-                runner::run(rx, app, platform);
+                runner::run(rx, Box::new(app), platform, mnx_glass::glass::GlassConfig::compact());
             })
             .map_err(|_| jni::errors::Error::NullPtr("thread"))?;
         *host = Some(Host { tx, dark: dark_flag, enter });
+        log::info!("render thread started");
         Ok(())
     });
     outcome.resolve::<jni::errors::ThrowRuntimeExAndDefault>()
@@ -102,6 +105,7 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeCreate<'a>(mut env: En
 #[no_mangle]
 pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeView<'a>(mut env: EnvUnowned<'a>, service: JObject<'a>) -> JObject<'a> {
     let outcome = env.with_env(|env| -> JResult<JObject<'a>> {
+        log::info!("nativeView");
         let view = env.new_object(jni_str!("android/view/SurfaceView"), jni_sig!("(Landroid/content/Context;)V"), &[JValue::Object(&service)])?;
         let holder = env.call_method(&view, jni_str!("getHolder"), jni_sig!("()Landroid/view/SurfaceHolder;"), &[])?.l()?;
         // PixelFormat.OPAQUE
@@ -125,6 +129,7 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeView<'a>(mut env: EnvU
 #[no_mangle]
 pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeStart<'a>(mut env: EnvUnowned<'a>, service: JObject<'a>, info: JObject<'a>) {
     let outcome = env.with_env(|env| -> JResult<()> {
+        log::info!("nativeStart");
         let options = int_field(env, &info, "imeOptions")?;
         let input = int_field(env, &info, "inputType")?;
         // EditorInfo: IME_MASK_ACTION 0xff; NONE 1, PREVIOUS 7, UNSPECIFIED 0 mean "new line"
@@ -180,6 +185,7 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeConfig<'a>(mut env: En
 #[no_mangle]
 pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeSurface<'a>(mut env: EnvUnowned<'a>, _service: JObject<'a>, surface: JObject<'a>) {
     let outcome = env.with_env(|env| -> JResult<()> {
+        log::info!("nativeSurface null={}", surface.is_null());
         if surface.is_null() {
             // wait until the render thread let go of the old surface (it may be mid-frame)
             let (ack, done) = channel();

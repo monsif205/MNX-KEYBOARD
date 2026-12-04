@@ -4,6 +4,7 @@
 //! dropped when it goes away (keyboard hidden).
 
 use crate::board::Enter;
+use crate::settings_app::SettingsApp;
 use crate::KeyboardApp;
 use mnx_glass::app::{FrameInput, GlassApp};
 use mnx_glass::error::GlassResult;
@@ -15,6 +16,26 @@ use mnx_glass::stats::{FrameClock, Stats};
 use mnx_glass::vk::{Gpu, SurfaceSource};
 use ndk::native_window::NativeWindow;
 use std::sync::mpsc::{Receiver, Sender};
+
+/// An app the render thread can run: a GlassApp that also hears about the editor and the activity.
+pub trait Hosted: GlassApp {
+    /// A text field took the keyboard.
+    fn start(&mut self, _enter: Enter, _caps: bool, _numeric: bool) {}
+    /// The activity came back to the front.
+    fn resume(&mut self) {}
+}
+
+impl Hosted for KeyboardApp {
+    fn start(&mut self, enter: Enter, caps: bool, numeric: bool) {
+        self.board.start_input(enter, caps, numeric);
+    }
+}
+
+impl Hosted for SettingsApp {
+    fn resume(&mut self) {
+        self.on_resume();
+    }
+}
 
 pub enum Msg {
     /// A new drawing surface.
@@ -28,6 +49,10 @@ pub enum Msg {
     Start { enter: Enter, caps: bool, numeric: bool },
     /// Theme or something else changed: draw once more.
     Wake,
+    /// The activity is in front again.
+    Resume,
+    /// Back pressed: answer whether the app used it.
+    Back(Sender<bool>),
     Stop,
 }
 
@@ -39,9 +64,12 @@ struct Live {
 }
 
 impl Live {
-    fn new(window: AndroidWindow) -> GlassResult<Self> {
+    fn new(window: AndroidWindow, cfg: GlassConfig) -> GlassResult<Self> {
+        log::info!("gpu: creating device");
         let gpu = Gpu::new(&window)?;
-        let renderer = GlassRenderer::with_config(&gpu.core, &gpu.swapchain, GlassConfig::compact())?;
+        log::info!("gpu: {} ready, building renderer", gpu.core.name);
+        let renderer = GlassRenderer::with_config(&gpu.core, &gpu.swapchain, cfg)?;
+        log::info!("gpu: renderer ready");
         Ok(Self { renderer, window, gpu })
     }
 }
@@ -54,7 +82,7 @@ impl Drop for Live {
 }
 
 /// Runs until `Stop` arrives or every sender is dropped.
-pub fn run(rx: Receiver<Msg>, mut app: KeyboardApp, platform: Box<dyn Platform>) {
+pub fn run(rx: Receiver<Msg>, mut app: Box<dyn Hosted>, platform: Box<dyn Platform>, cfg: GlassConfig) {
     let mut live: Option<Live> = None;
     let mut visible = false;
     let mut touches: Vec<Touch> = Vec::new();
@@ -75,7 +103,7 @@ pub fn run(rx: Receiver<Msg>, mut app: KeyboardApp, platform: Box<dyn Platform>)
             match msg {
                 Msg::Surface(w) => {
                     live = None;
-                    match Live::new(AndroidWindow::new(w)) {
+                    match Live::new(AndroidWindow::new(w), cfg) {
                         Ok(l) => {
                             stats.gpu_name = l.gpu.core.name.clone();
                             live = Some(l);
@@ -89,7 +117,11 @@ pub fn run(rx: Receiver<Msg>, mut app: KeyboardApp, platform: Box<dyn Platform>)
                 }
                 Msg::Touch(t) => touches.push(t),
                 Msg::Visible(v) => visible = v,
-                Msg::Start { enter, caps, numeric } => app.board.start_input(enter, caps, numeric),
+                Msg::Start { enter, caps, numeric } => app.start(enter, caps, numeric),
+                Msg::Resume => app.resume(),
+                Msg::Back(ack) => {
+                    let _ = ack.send(app.back());
+                }
                 Msg::Wake => {}
                 Msg::Stop => return,
             }

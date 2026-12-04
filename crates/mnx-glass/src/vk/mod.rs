@@ -1,6 +1,7 @@
 //! Vulkan core: device, swapchain, resources, per-frame submission.
 
 pub mod buffer;
+pub mod cache;
 pub mod commands;
 pub mod context;
 pub mod descriptors;

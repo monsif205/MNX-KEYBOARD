@@ -11,8 +11,10 @@ android {
         applicationId = "com.mnx.keyboard"
         minSdk = 35
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI passes the run number: it is both the update order (versionCode) and the tag number
+        val build = System.getenv("MNX_BUILD")?.toIntOrNull() ?: 1
+        versionCode = build
+        versionName = "0.1.$build"
         // the Rust library is built for 64-bit ARM only (CI copies it into src/main/jniLibs)
         ndk { abiFilters += "arm64-v8a" }
     }

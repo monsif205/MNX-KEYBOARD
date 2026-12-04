@@ -6,7 +6,7 @@ use crate::ui::prim::{INSTANCE_STRIDE, INSTANCE_VEC4S};
 use crate::vk::pipeline::{self, PipelineDesc};
 use crate::vk::renderpass::{self, PassTarget};
 use crate::vk::shader::{self, spirv};
-use crate::vk::descriptors;
+use crate::vk::{cache, descriptors};
 use ash::{vk, Device};
 
 pub struct Pipelines {
@@ -53,6 +53,7 @@ impl Pipelines {
             ("ui", spirv::UI, true, true),
             ("content", spirv::UI, false, true),
         ];
+        let pcache = cache::load(device);
         for (slot, (name, code, to_present, instanced)) in specs.iter().enumerate() {
             let module = shader::module(device, name, code)?;
             let result = pipeline::build(device, &PipelineDesc {
@@ -62,11 +63,17 @@ impl Pipelines {
                 instance_vec4s: if *instanced { INSTANCE_VEC4S } else { 0 },
                 instance_stride: INSTANCE_STRIDE,
                 blend: *instanced,
-                cache: vk::PipelineCache::null(),
+                cache: pcache,
                 label: name,
             });
             unsafe { device.destroy_shader_module(module, None) };
-            let pipe = result?;
+            let pipe = match result {
+                Ok(p) => p,
+                Err(e) => {
+                    cache::save_and_destroy(device, pcache);
+                    return Err(e);
+                }
+            };
             match slot {
                 0 => self.scene = pipe,
                 1 => self.down = pipe,
@@ -76,6 +83,7 @@ impl Pipelines {
                 _ => self.content = pipe,
             }
         }
+        cache::save_and_destroy(device, pcache);
         Ok(())
     }
 
