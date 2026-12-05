@@ -137,7 +137,22 @@ fn install_apk(env: &mut Env, act: &JObject, apk: &Path) -> JResult<()> {
 
 impl Host for AndroidHost {
     fn ime_enabled(&self) -> bool {
-        self.run(false, "ime_enabled", |env, act| Ok(secure(env, act, "enabled_input_methods")?.contains(&format!("{PACKAGE}/"))))
+        // the settings key "enabled_input_methods" is closed to apps targeting Android 14+, so ask the manager
+        self.run(false, "ime_enabled", |env, act| {
+            let name = env.new_string("input_method")?;
+            let imm = env.call_method(act, jni_str!("getSystemService"), jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"), &[JValue::Object(&name)])?.l()?;
+            let list = env.call_method(&imm, jni_str!("getEnabledInputMethodList"), jni_sig!("()Ljava/util/List;"), &[])?.l()?;
+            let n = env.call_method(&list, jni_str!("size"), jni_sig!("()I"), &[])?.i()?;
+            for i in 0..n {
+                let info = env.call_method(&list, jni_str!("get"), jni_sig!("(I)Ljava/lang/Object;"), &[JValue::Int(i)])?.l()?;
+                let pkg = env.call_method(&info, jni_str!("getPackageName"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
+                let pkg = env.cast_local::<JString>(pkg)?;
+                if pkg.try_to_string(env)? == PACKAGE {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        })
     }
 
     fn ime_selected(&self) -> bool {

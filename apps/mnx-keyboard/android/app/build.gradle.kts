@@ -26,8 +26,8 @@ android {
             create("mnx") {
                 storeFile = file(ks)
                 storePassword = System.getenv("MNX_KS_PASS")
-                keyAlias = "mnx"
-                keyPassword = System.getenv("MNX_KS_PASS")
+                keyAlias = System.getenv("MNX_KS_ALIAS") ?: "mnx"
+                keyPassword = System.getenv("MNX_KEY_PASS") ?: System.getenv("MNX_KS_PASS")
             }
         }
     }

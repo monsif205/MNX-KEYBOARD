@@ -8,7 +8,7 @@ use crate::settings::{self, Theme};
 use crate::update::{self, State};
 use mnx_glass::anim::Spring;
 use mnx_glass::app::{FrameInput, GlassApp};
-use mnx_glass::glass::{GlassMaterial, SceneInput};
+use mnx_glass::glass::{Backdrop, GlassMaterial, SceneInput};
 use mnx_glass::input::Phase;
 use mnx_glass::text::{Align, TextStyle, TextSystem};
 use mnx_glass::ui::{Rect, Scroll, Segmented, Toggle};
@@ -152,6 +152,8 @@ struct Ctx<'a> {
     view: Rect,
     tap: Option<(f32, f32)>,
     held: Option<(f32, f32)>,
+    raw_tap: Option<(f32, f32)>,
+    raw_held: Option<(f32, f32)>,
 }
 
 impl Ctx<'_> {
@@ -236,7 +238,8 @@ impl GlassApp for SettingsApp {
         }
         self.mode.set_target(if self.dark(input) { 0.0 } else { 1.0 });
         self.mode.step(dt);
-        let pal = Palette::dark().mix(&Palette::light(), self.mode.value.clamp(0.0, 1.0));
+        let k = self.mode.value.clamp(0.0, 1.0);
+        let pal = lively(Palette::dark(), true).mix(&lively(Palette::light(), false), k);
 
         // keep state that other threads or the system change
         let now = self.updates.lock().map(|g| g.clone()).unwrap_or(State::Idle);
@@ -282,7 +285,8 @@ impl GlassApp for SettingsApp {
 
         let tap_c = tap.map(|(x, y)| (x, y + off));
         let held_c = self.down.map(|(_, x, y)| (x, y + off));
-        let mut cx = Ctx { scene, pal, u, off, view, tap: tap_c, held: held_c };
+        let held_raw = self.down.map(|(_, x, y)| (x, y));
+        let mut cx = Ctx { scene, pal, u, off, view, tap: tap_c, held: held_c, raw_tap: tap, raw_held: held_raw };
         let pad = 16.0 * u;
         let cw = w - 2.0 * pad;
 
@@ -302,20 +306,8 @@ impl GlassApp for SettingsApp {
     }
 
     fn animating(&self) -> bool {
-        let busy = matches!(self.shown, State::Checking | State::Downloading { .. });
-        let changed = self.updates.lock().map(|g| *g != self.shown).unwrap_or(false);
-        let scroll = match self.page {
-            Page::Main => &self.scroll,
-            Page::Log => &self.log_scroll,
-        };
-        let h = if self.page == Page::Main { self.content_h } else { self.log_h };
-        busy
-            || changed
-            || self.refresh
-            || self.settle > 0.0
-            || self.down.is_some()
-            || !self.mode.is_settled()
-            || !scroll.is_settled(h, Rect::new(0.0, 0.0, 0.0, self.view_h))
+        // the backdrop drifts all the time; the render thread sleeps when the activity is hidden
+        true
     }
 
     fn back(&mut self) -> bool {
@@ -539,6 +531,11 @@ impl SettingsApp {
         let u = cx.u;
         let text = cx.pal.text;
         let bar = top;
+        // the header stays in place while the log scrolls under it
+        let saved = (cx.off, cx.tap, cx.held);
+        cx.off = 0.0;
+        cx.tap = cx.raw_tap;
+        cx.held = cx.raw_held;
         let back = cx.pill(Rect::new(pad, bar, 70.0 * u, 34.0 * u), "Back", false);
         if cx.pill(Rect::new(pad + cw - 70.0 * u, bar, 70.0 * u, 34.0 * u), "Clear", false) {
             applog::clear();
@@ -548,6 +545,7 @@ impl SettingsApp {
             self.refresh_info();
         }
         cx.text(Rect::new(pad, bar, cw, 34.0 * u), 17.0, text, Align::Center, "Log");
+        (cx.off, cx.tap, cx.held) = saved;
         let y0 = bar + 48.0 * u;
         let px = 10.0 * u;
         let lh = TextSystem::line_height(px);
@@ -578,4 +576,17 @@ impl SettingsApp {
         }
         back
     }
+}
+
+/// The app's backdrop keeps its colour fields drifting (and, in Dark, the light streaks
+/// and dot lattice of the library backdrop) so the glass always has something moving to refract.
+fn lively(mut p: Palette, dark: bool) -> Palette {
+    if dark {
+        p.backdrop = Backdrop::dark();
+        p.backdrop.motion = 1.8;
+    } else {
+        p.backdrop.motion = 1.8;
+        p.backdrop.dots = -0.018;
+    }
+    p
 }

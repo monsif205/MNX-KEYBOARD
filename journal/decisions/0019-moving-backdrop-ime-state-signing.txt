@@ -1,0 +1,13 @@
+0019 - Device findings: IME state, backdrop of the app, signing secrets
+From the on-device log (Galaxy A06, Android 16): the app and keyboard now start; GPU Mali-G52 MC2, renderer ready ~14 ms
+with the pipeline cache (560 ms on the very first start).
+1. "Keyboard is off" was wrong: Settings.Secure "enabled_input_methods" throws for apps targeting SDK > 33.
+   Now InputMethodManager.getEnabledInputMethodList() is used (appbridge.rs). "default_input_method" still reads fine.
+2. App backdrop: no longer the quiet keyboard one. Colour fields drift (motion 1.8); Dark also has the library's light
+   streaks and dot lattice; Light keeps its stronger blobs. The keyboard keeps its quiet backdrop (idle cost zero) and
+   its key reflections. The app redraws continuously while visible; the render thread sleeps when it is hidden.
+   Tried the library's liquid "group" shapes as moving objects: they are glass bodies, not backdrop, so not used.
+3. Log page header is fixed (it scrolled away under the status bar before).
+4. Signing: the workflow now accepts several secret names, checks the password, finds the alias itself, prints the
+   certificate SHA-256 (public) as a notice, and warns loudly (which secret is missing) if it has to fall back to a
+   throwaway key. Gradle reads alias and key password from the environment.

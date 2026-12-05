@@ -79,19 +79,32 @@ jobs:
 
       - name: Signing key
         env:
-          KEYSTORE_B64: ${{ secrets.MNX_KEYSTORE_B64 }}
-          KEYSTORE_PASS: ${{ secrets.MNX_KEYSTORE_PASSWORD }}
+          # the secret names the project documents, plus a few spellings people use
+          KEYSTORE_B64: ${{ secrets.MNX_KEYSTORE_B64 || secrets.KEYSTORE_B64 || secrets.KEYSTORE_BASE64 || secrets.MNX_KEYSTORE }}
+          KEYSTORE_PASS: ${{ secrets.MNX_KEYSTORE_PASSWORD || secrets.KEYSTORE_PASSWORD || secrets.MNX_KEYSTORE_PASS || secrets.KEYSTORE_PASS || secrets.MNX_KS_PASS }}
+          KEYSTORE_ALIAS: ${{ secrets.MNX_KEYSTORE_ALIAS || secrets.KEYSTORE_ALIAS || secrets.MNX_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.MNX_KEY_PASSWORD || secrets.KEY_PASSWORD }}
         run: |
           KS="$RUNNER_TEMP/mnx-release.jks"
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$KS"
+            echo "$KEYSTORE_B64" | base64 -d > "$KS" || { echo "::error::the keystore secret is not valid base64"; exit 1; }
             PASS="$KEYSTORE_PASS"
+            echo "::add-mask::$PASS"
+            # check the password and find the key alias instead of assuming it
+            LIST="$(keytool -list -v -keystore "$KS" -storepass "$PASS" 2>&1)" || { echo "::error::cannot open the keystore: wrong password or not a keystore"; exit 1; }
+            ALIAS="${KEYSTORE_ALIAS:-$(echo "$LIST" | awk -F': ' '/Alias name/{print $2; exit}')}"
+            [ -n "$ALIAS" ] || { echo "::error::no key found in the keystore"; exit 1; }
+            echo "::notice::Signing with YOUR keystore, alias '$ALIAS', $(echo "$LIST" | grep -m1 'SHA256:' | sed 's/^ *//')"
+            echo "MNX_KS_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+            echo "MNX_KEY_PASS=${KEY_PASS:-$PASS}" >> "$GITHUB_ENV"
           else
             PASS="$(openssl rand -hex 24)"
             keytool -genkeypair -keystore "$KS" -storepass "$PASS" -keypass "$PASS" \
               -alias mnx -keyalg RSA -keysize 4096 -validity 10000 \
               -dname "CN=MNX Keyboard CI" > /dev/null 2>&1
-            echo "::warning::No MNX_KEYSTORE_B64 secret: APK signed with a throwaway key"
+            echo "::warning::Secrets not found (keystore secret: $([ -n "$KEYSTORE_B64" ] && echo found || echo MISSING), password secret: $([ -n "$KEYSTORE_PASS" ] && echo found || echo MISSING)). APK signed with a throwaway key, so it cannot update an installed build"
+            echo "MNX_KS_ALIAS=mnx" >> "$GITHUB_ENV"
+            echo "MNX_KEY_PASS=$PASS" >> "$GITHUB_ENV"
           fi
           echo "::add-mask::$PASS"
           echo "MNX_KS=$KS" >> "$GITHUB_ENV"
