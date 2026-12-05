@@ -69,8 +69,9 @@ impl Palette {
         Palette { backdrop: self.backdrop.mix(&o.backdrop, t), text: m(self.text, o.text), letter: m(self.letter, o.letter), function: m(self.function, o.function), accent: m(self.accent, o.accent), accent_ink: m(self.accent_ink, o.accent_ink), shadow: m(self.shadow, o.shadow) }
     }
 
-    /// Glass of one key: light frost, short bent rim, soft highlight.
+    /// Frosted glass: a flat, strongly blurred slab with a thin bright rim. The
+    /// refraction is small so the backdrop is softened, never bent or warped.
     pub fn key_glass(&self, h: f32, tint: [f32; 4]) -> GlassMaterial {
-        GlassMaterial { radius: h * 0.26, band: h * 0.30, refraction: h * 0.34, dispersion: 0.35, blur: 0.5, specular: 1.15, saturation: 1.45, tint, border: 0.55, edge_shade: 0.35, adapt: 0.0, ..GlassMaterial::default() }
+        GlassMaterial { radius: h * 0.26, band: h * 0.16, refraction: h * 0.07, dispersion: 0.04, blur: 0.9, specular: 0.55, saturation: 1.2, tint, border: 0.4, edge_shade: 0.12, adapt: 0.0, ..GlassMaterial::default() }
     }
 }

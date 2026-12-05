@@ -6,7 +6,8 @@ use crate::board::{Board, Enter, Shift};
 use crate::geometry::{Geo, MAX_KEYS};
 use crate::layout::{Kind, Layer};
 use crate::palette::Palette;
-use crate::sink::{Action, Sink};
+use crate::layout::alts;
+use crate::sink::{Action, Menu, Sink};
 use mnx_glass::anim::Spring;
 use mnx_glass::app::{FrameInput, GlassApp};
 use mnx_glass::glass::SceneInput;
@@ -19,6 +20,11 @@ const POINTERS: usize = 5;
 /// Seconds a finger on the globe key waits before handing over to the next keyboard.
 const GLOBE_HOLD: f32 = 0.45;
 const SETTLE: f32 = 0.5;
+/// Seconds a finger rests on a letter before its alternates open.
+const LONG_PRESS: f32 = 0.38;
+/// Points kept of the slide trail, and how long each one lives (seconds).
+const TRAIL: usize = 24;
+const TRAIL_LIFE: f32 = 0.4;
 
 #[derive(Clone, Copy)]
 struct Pointer {
@@ -27,6 +33,14 @@ struct Pointer {
     kind: Kind,
     held: f32,
     fired_hold: bool,
+    x: f32,
+    y: f32,
+    /// Where the finger first touched (a slide shorter than a few units is still a tap).
+    sx: f32,
+    sy: f32,
+    /// The alternates popup is open; `sel` is the highlighted item.
+    popup: bool,
+    sel: u8,
 }
 
 pub struct KeyboardApp {
@@ -38,6 +52,12 @@ pub struct KeyboardApp {
     mode: Spring,
     mode_ready: bool,
     settle: f32,
+    /// Flash of the three bar cells after a tap (1 → 0).
+    bar_flash: [f32; 3],
+    /// Fading slide trail: (x, y, age).
+    trail: [(f32, f32, f32); TRAIL],
+    trail_head: usize,
+    trail_live: bool,
     /// Layer the springs were last laid out for (they reset when it changes).
     shape: (bool, Layer),
     /// Force dark / light instead of following the system (tools, tests).
@@ -55,19 +75,28 @@ impl KeyboardApp {
             mode: Spring::new(0.0, 160.0, 20.0),
             mode_ready: false,
             settle: SETTLE,
+            bar_flash: [0.0; 3],
+            trail: [(0.0, 0.0, 9.0); TRAIL],
+            trail_head: 0,
+            trail_live: false,
             shape: (false, Layer::Letters),
             force_dark: None,
         }
     }
 
     fn handle_touches(&mut self, input: &FrameInput, geo: &Geo) {
+        let u = geo.u;
         for t in input.touches {
             match t.phase {
                 Phase::Down => {
+                    if t.y < geo.strip {
+                        self.strip_tap(t.x, input.width as f32, input);
+                        continue;
+                    }
                     let Some(key) = geo.hit(t.x, t.y) else { continue };
                     let Some(slot) = self.pointers.iter().position(|p| p.is_none()) else { continue };
                     let kind = geo.slots[key].kind;
-                    self.pointers[slot] = Some(Pointer { id: t.id, key, kind, held: 0.0, fired_hold: false });
+                    self.pointers[slot] = Some(Pointer { id: t.id, key, kind, held: 0.0, fired_hold: false, x: t.x, y: t.y, sx: t.x, sy: t.y, popup: false, sel: 0 });
                     input.platform.haptic(Haptic::Tap);
                     if Board::acts_on_down(kind) {
                         if kind == Kind::Backspace {
@@ -78,8 +107,23 @@ impl KeyboardApp {
                     }
                 }
                 Phase::Move => {
-                    for p in self.pointers.iter_mut().flatten() {
-                        if p.id == t.id && !Board::acts_on_down(p.kind) {
+                    for i in 0..POINTERS {
+                        let Some(mut p) = self.pointers[i] else { continue };
+                        if p.id != t.id || Board::acts_on_down(p.kind) {
+                            continue;
+                        }
+                        p.x = t.x;
+                        p.y = t.y;
+                        if p.popup {
+                            let n = popup_items(&self.board, p.kind).len();
+                            let (rect, cw) = popup_rect(geo, p.key, n, input.width as f32);
+                            let sel = ((t.x - rect.x) / cw).floor().max(0.0) as usize;
+                            let sel = sel.min(n.saturating_sub(1)) as u8;
+                            if sel != p.sel {
+                                p.sel = sel;
+                                input.platform.haptic(Haptic::Tap);
+                            }
+                        } else {
                             if let Some(key) = geo.hit(t.x, t.y) {
                                 if key != p.key && !Board::acts_on_down(geo.slots[key].kind) {
                                     p.key = key;
@@ -87,7 +131,14 @@ impl KeyboardApp {
                                     p.held = 0.0;
                                 }
                             }
+                            // a slide across the keys leaves a fading trail
+                            let (dx, dy) = (t.x - p.sx, t.y - p.sy);
+                            if dx * dx + dy * dy > (8.0 * u) * (8.0 * u) {
+                                self.trail_head = (self.trail_head + 1) % TRAIL;
+                                self.trail[self.trail_head] = (t.x, t.y, 0.0);
+                            }
                         }
+                        self.pointers[i] = Some(p);
                     }
                 }
                 Phase::Up => {
@@ -95,13 +146,65 @@ impl KeyboardApp {
                         if let Some(p) = self.pointers[i] {
                             if p.id == t.id {
                                 self.pointers[i] = None;
-                                if !Board::acts_on_down(p.kind) && !p.fired_hold {
+                                if p.popup {
+                                    let items = popup_items(&self.board, p.kind);
+                                    if let Some(text) = items.get(p.sel as usize) {
+                                        self.board.commit_alt(text, self.sink.as_mut());
+                                    }
+                                } else if !Board::acts_on_down(p.kind) && !p.fired_hold {
                                     self.board.press(p.kind, self.sink.as_mut());
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// A tap on the bar above the keys: left, middle or right cell.
+    fn strip_tap(&mut self, x: f32, w: f32, input: &FrameInput) {
+        let cell = ((x / w) * 3.0).floor().clamp(0.0, 2.0) as usize;
+        input.platform.haptic(Haptic::Tap);
+        self.bar_flash[cell] = 1.0;
+        match cell {
+            0 => self.board.menu(Menu::Paste, self.sink.as_mut()),
+            1 => {
+                if self.board.word.is_empty() {
+                    self.board.menu(Menu::SelectAll, self.sink.as_mut());
+                } else {
+                    self.board.accept_word(self.sink.as_mut());
+                }
+            }
+            _ => self.board.menu(Menu::Copy, self.sink.as_mut()),
+        }
+    }
+
+    /// The bar above the keys: Paste | typed word (or Select all) | Copy.
+    fn draw_bar(&mut self, scene: &mut SceneInput, pal: &Palette, w: f32, strip: f32, u: f32, dt: f32) {
+        let ar = self.board.lang.is_arabic();
+        let word = &self.board.word;
+        let mid = if word.is_empty() {
+            if ar { "تحديد الكل".to_string() } else { "Select all".to_string() }
+        } else {
+            let tail: String = word.chars().rev().take(16).collect::<Vec<_>>().into_iter().rev().collect();
+            format!("\u{201C}{tail}\u{201D}")
+        };
+        let labels = [if ar { "لصق" } else { "Paste" }.to_string(), mid, if ar { "نسخ" } else { "Copy" }.to_string()];
+        let cw = w / 3.0;
+        let (y, h) = (3.0 * u, strip - 6.0 * u);
+        for (i, text) in labels.iter().enumerate() {
+            let cell = Rect::new(cw * i as f32, y, cw, h);
+            let f = self.bar_flash[i];
+            if f > 0.0 {
+                scene.list.solid(Rect::new(cell.x + 4.0 * u, cell.y + 2.0 * u, cell.w - 8.0 * u, cell.h - 4.0 * u), h * 0.3, [pal.text[0], pal.text[1], pal.text[2], 0.14 * f]);
+            }
+            self.bar_flash[i] = (f - dt * 4.0).max(0.0);
+            let dim = if i == 1 && !self.board.word.is_empty() { 1.0 } else { 0.9 };
+            let ink = [pal.text[0], pal.text[1], pal.text[2], pal.text[3] * dim];
+            scene.label(cell, TextStyle::new(15.0 * u, ink).align(Align::Center), text);
+            if i > 0 {
+                scene.list.solid(Rect::new(cw * i as f32 - 0.5, y + 6.0 * u, 1.0, h - 12.0 * u), 0.0, [pal.text[0], pal.text[1], pal.text[2], 0.16]);
             }
         }
     }
@@ -149,6 +252,11 @@ impl GlassApp for KeyboardApp {
         let mut backspace_held = false;
         for p in self.pointers.iter_mut().flatten() {
             p.held += dt;
+            if !p.popup && p.held > LONG_PRESS && popup_items(&self.board, p.kind).len() > 1 {
+                p.popup = true;
+                p.sel = 0;
+                input.platform.haptic(Haptic::Confirm);
+            }
             backspace_held |= p.kind == Kind::Backspace;
             if p.kind == Kind::Globe && p.held > GLOBE_HOLD && !p.fired_hold {
                 p.fired_hold = true;
@@ -210,12 +318,55 @@ impl GlassApp for KeyboardApp {
                 Kind::Space => 13.0 * u,
                 _ => 15.0 * u,
             };
+            // wide letters shrink to fit their key; narrow ones keep the full size
+            let mut px = px;
+            if matches!(slot.kind, Kind::Char(..)) {
+                let wide = scene.text.measure(&label, px);
+                let room = r.w * 0.80;
+                if wide > room {
+                    px *= room / wide;
+                }
+            }
             scene.label(r, TextStyle::new(px, ink).align(Align::Center), &label);
         }
+
+        self.draw_bar(scene, &pal, w, geo.strip, u, dt);
+
+        // slide trail
+        let mut live = false;
+        for t in self.trail.iter_mut() {
+            t.2 += dt;
+            if t.2 < TRAIL_LIFE {
+                live = true;
+                let k = 1.0 - t.2 / TRAIL_LIFE;
+                let rad = (2.0 + 5.0 * k) * u;
+                scene.list.solid(Rect::new(t.0 - rad, t.1 - rad, rad * 2.0, rad * 2.0), rad, [pal.accent[0], pal.accent[1], pal.accent[2], 0.55 * k]);
+            }
+        }
+        self.trail_live = live;
 
         // preview bubble over each held letter key
         for p in self.pointers.iter().flatten() {
             if !matches!(p.kind, Kind::Char(..)) || p.key >= geo.count {
+                continue;
+            }
+            if p.popup {
+                let items = popup_items(&self.board, p.kind);
+                let (b, cw) = popup_rect(&geo, p.key, items.len(), w);
+                let mut m = pal.key_glass(b.h, [pal.letter[0], pal.letter[1], pal.letter[2], (pal.letter[3] + 0.3).min(1.0)]);
+                m.radius = b.h * 0.3;
+                scene.list.shadow(b.offset(0.0, 4.0 * u), m.radius, 12.0 * u, 12.0 * u, pal.shadow);
+                scene.list.glass(b, &m);
+                for (i, text) in items.iter().enumerate() {
+                    let cell = Rect::new(b.x + cw * i as f32, b.y, cw, b.h);
+                    let on = i == p.sel as usize;
+                    if on {
+                        let pad = 3.0 * u;
+                        scene.list.solid(Rect::new(cell.x + pad, cell.y + pad, cell.w - 2.0 * pad, cell.h - 2.0 * pad), b.h * 0.24, [pal.accent[0], pal.accent[1], pal.accent[2], 0.95]);
+                    }
+                    let ink = if on { pal.accent_ink } else { pal.text };
+                    scene.label(cell, TextStyle::new(24.0 * u, ink).align(Align::Center), text);
+                }
                 continue;
             }
             let k = geo.slots[p.key].rect;
@@ -238,10 +389,35 @@ impl GlassApp for KeyboardApp {
     fn animating(&self) -> bool {
         self.settle > 0.0
             || self.pointers.iter().any(|p| p.is_some())
+            || self.trail_live
+            || self.bar_flash.iter().any(|f| *f > 0.0)
             || !self.mode.is_settled()
             || self.squash.iter().any(|s| !s.is_settled())
             || self.glow.iter().any(|s| !s.is_settled())
     }
+}
+
+/// What the popup of a held key offers: the key's own character first, then its alternates.
+fn popup_items(board: &Board, kind: Kind) -> Vec<String> {
+    let Kind::Char(normal, shifted) = kind else { return Vec::new() };
+    let up = board.shifted() && board.layer == crate::layout::Layer::Letters;
+    let mut v = vec![(if up { shifted } else { normal }).to_string()];
+    for a in alts(normal) {
+        v.push(if up { a.to_uppercase() } else { a.to_string() });
+    }
+    v
+}
+
+/// Popup rectangle over key `key` for `n` items, and the width of one cell.
+fn popup_rect(geo: &Geo, key: usize, n: usize, w: f32) -> (Rect, f32) {
+    let u = geo.u;
+    let k = geo.slots[key.min(geo.count.saturating_sub(1))].rect;
+    let cw = (k.w * 1.12).max(24.0 * u);
+    let total = cw * n as f32;
+    let h = k.h * 1.2;
+    let x = (k.x + (k.w - total) * 0.5).clamp(2.0 * u, (w - total - 2.0 * u).max(2.0 * u));
+    let y = (k.y - h - 6.0 * u).max(2.0 * u);
+    (Rect::new(x, y, total, h), cw)
 }
 
 fn scaled(r: Rect, s: f32) -> Rect {

@@ -11,6 +11,28 @@ pub enum Action {
     Enter,
     /// Hand over to the next installed keyboard (globe held / only one language).
     SwitchIme,
+    /// Clipboard / selection command of the text field.
+    Menu(Menu),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Menu {
+    Copy,
+    Paste,
+    Cut,
+    SelectAll,
+}
+
+impl Menu {
+    /// android.R.id.* value understood by InputConnection.performContextMenuAction.
+    pub fn android_id(self) -> i32 {
+        match self {
+            Menu::SelectAll => 0x0102_001f,
+            Menu::Cut => 0x0102_0020,
+            Menu::Copy => 0x0102_0021,
+            Menu::Paste => 0x0102_0022,
+        }
+    }
 }
 
 pub trait Sink {

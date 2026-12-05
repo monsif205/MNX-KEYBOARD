@@ -45,6 +45,8 @@ pub struct Board {
     prev_char: Option<char>,
     repeat_at: Option<f32>,
     repeat_count: u32,
+    /// Letters typed since the last space or punctuation (shown in the bar above the keys).
+    pub word: String,
     /// Languages the globe key cycles through.
     pub langs: Vec<Lang>,
 }
@@ -63,6 +65,7 @@ impl Default for Board {
             prev_char: None,
             repeat_at: None,
             repeat_count: 0,
+            word: String::new(),
             langs: vec![Lang::En, Lang::Ar],
         }
     }
@@ -80,6 +83,32 @@ impl Board {
         self.shift = if wants_caps && self.auto_caps && !self.lang.is_arabic() { Shift::Once } else { Shift::Off };
         self.prev_char = None;
         self.repeat_at = None;
+        self.word.clear();
+    }
+
+    /// Clipboard / selection command from the bar.
+    pub fn menu(&mut self, m: crate::sink::Menu, out: &mut dyn Sink) {
+        out.send(Action::Menu(m));
+        self.word.clear();
+        self.prev_char = None;
+    }
+
+    /// The bar's word was tapped: accept it with a space.
+    pub fn accept_word(&mut self, out: &mut dyn Sink) {
+        if !self.word.is_empty() {
+            out.send(Action::Commit(" ".into()));
+            self.word.clear();
+            self.prev_char = Some(' ');
+        }
+    }
+
+    /// An alternate character picked from the long-press popup.
+    pub fn commit_alt(&mut self, text: &str, out: &mut dyn Sink) {
+        out.send(Action::Commit(text.to_string()));
+        self.after_text(text);
+        if self.shift == Shift::Once {
+            self.shift = Shift::Off;
+        }
     }
 
     /// Advances the clock; returns true if a repeat fired (the caller wants a redraw).
@@ -95,6 +124,7 @@ impl Board {
         let mut at = due;
         while self.clock >= at {
             out.send(Action::Backspace);
+            self.word.pop();
             self.repeat_count += 1;
             at += if self.repeat_count > 12 { REPEAT_FAST_GAP } else { REPEAT_GAP };
             fired = true;
@@ -108,6 +138,7 @@ impl Board {
         if kind == Kind::Backspace {
             out.send(Action::Backspace);
             self.prev_char = None;
+            self.word.pop();
             self.repeat_at = Some(self.clock + REPEAT_DELAY);
             self.repeat_count = 0;
         }
@@ -130,6 +161,7 @@ impl Board {
                 }
             }
             Kind::Space => {
+                self.word.clear();
                 if self.clock - self.last_space < DOUBLE_SPACE && self.prev_char == Some(' ') && !self.lang.is_arabic() {
                     // ". " replaces the two spaces
                     out.send(Action::Backspace);
@@ -146,6 +178,7 @@ impl Board {
                 }
             }
             Kind::Enter => {
+                self.word.clear();
                 out.send(Action::Enter);
                 self.prev_char = None;
                 if self.enter == Enter::NewLine && self.auto_caps && !self.lang.is_arabic() {
@@ -171,6 +204,7 @@ impl Board {
                 self.layer = if self.layer == Layer::Symbols { Layer::MoreSymbols } else { Layer::Symbols };
             }
             Kind::Globe => {
+                self.word.clear();
                 if self.langs.len() > 1 {
                     let i = self.langs.iter().position(|&l| l == self.lang).unwrap_or(0);
                     self.lang = self.langs[(i + 1) % self.langs.len()];
@@ -192,6 +226,11 @@ impl Board {
             }
         }
         self.prev_char = last;
+        if text.chars().all(|c| c.is_alphabetic() || ('\u{064B}'..='\u{0652}').contains(&c)) && self.layer == Layer::Letters {
+            self.word.push_str(text);
+        } else {
+            self.word.clear();
+        }
         // symbols layers return to letters after a letter-like key, like iOS after a space
         if self.layer == Layer::Symbols && last == Some(' ') {
             self.layer = Layer::Letters;

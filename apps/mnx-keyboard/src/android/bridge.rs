@@ -112,11 +112,11 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeView<'a>(mut env: EnvU
         env.call_method(&holder, jni_str!("setFormat"), jni_sig!("(I)V"), &[JValue::Int(-1)])?;
         env.call_method(&holder, jni_str!("addCallback"), jni_sig!("(Landroid/view/SurfaceHolder$Callback;)V"), &[JValue::Object(&service)])?;
         env.call_method(&view, jni_str!("setOnTouchListener"), jni_sig!("(Landroid/view/View$OnTouchListener;)V"), &[JValue::Object(&service)])?;
-        // same proportions as the layout (360 x 272) in portrait, about half the screen in landscape
+        // same proportions as the layout (360 x 280) in portrait, about half the screen in landscape
         let res = resources(env, &service)?;
         let dm = env.call_method(&res, jni_str!("getDisplayMetrics"), jni_sig!("()Landroid/util/DisplayMetrics;"), &[])?.l()?;
         let (w, h) = (int_field(env, &dm, "widthPixels")?, int_field(env, &dm, "heightPixels")?);
-        let height = if w > h { (h as f32 * 0.52) as jint } else { (w as f32 * 0.756) as jint };
+        let height = if w > h { (h as f32 * 0.52) as jint } else { (w as f32 * 0.778) as jint };
         // The service re-adds the returned view with WRAP_CONTENT height, which turns a bare SurfaceView
         // into a full-screen one. A FrameLayout root wraps its child, so the child's fixed height survives.
         let root = env.new_object(jni_str!("android/widget/FrameLayout"), jni_sig!("(Landroid/content/Context;)V"), &[JValue::Object(&service)])?;

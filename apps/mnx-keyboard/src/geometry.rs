@@ -1,15 +1,18 @@
 //! Where every key sits for the current layer, and which key a finger is on.
-//! Units: u = min(width / 360, height / 272). The top strip is room for the
-//! key preview bubble of the first row.
+//! Units: u = min(width / 360, height / 280). The top strip holds the bar
+//! (paste / word / copy); the key preview bubble may rise over it.
 
 use crate::layout::{columns, rows, Kind, Lang, Layer};
 use mnx_glass::ui::Rect;
 
 pub const MAX_KEYS: usize = 48;
-const STRIP: f32 = 34.0;
+const STRIP: f32 = 40.0;
 const SIDE: f32 = 3.0;
 const BOTTOM: f32 = 8.0;
 const COL_GAP: f32 = 5.0;
+/// Arabic rows have 12 keys, so side margin and gap shrink to keep the letters large.
+const AR_SIDE: f32 = 1.5;
+const AR_GAP: f32 = 3.2;
 const ROW_GAP: f32 = 11.0;
 
 #[derive(Clone, Copy)]
@@ -29,11 +32,12 @@ pub struct Geo {
 
 impl Geo {
     pub fn new(w: f32, h: f32, lang: Lang, layer: Layer) -> Geo {
-        let u = (w / 360.0).min(h / 272.0).max(0.1);
+        let u = (w / 360.0).min(h / 280.0).max(0.1);
         let strip = STRIP * u;
         let rws = rows(lang, layer);
         let cols = columns(&rws);
-        let side = SIDE * u;
+        let ar = lang.is_arabic() && layer == Layer::Letters;
+        let side = if ar { AR_SIDE } else { SIDE } * u;
         let unit = (w - 2.0 * side) / cols;
         let top = strip;
         let key_h = ((h - top - BOTTOM * u) - 3.0 * ROW_GAP * u) / 4.0;
@@ -46,7 +50,7 @@ impl Geo {
             let y = top + ri as f32 * (key_h + ROW_GAP * u);
             for d in row.iter() {
                 if n < MAX_KEYS {
-                    let gap = COL_GAP * u;
+                    let gap = if ar { AR_GAP } else { COL_GAP } * u;
                     slots[n] = Slot { rect: Rect::new(x + gap * 0.5, y, d.w * unit - gap, key_h), kind: d.kind, row: ri as u8 };
                     n += 1;
                 }

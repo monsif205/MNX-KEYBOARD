@@ -56,6 +56,13 @@ impl Service {
         });
     }
 
+    pub fn menu(&self, id: i32) {
+        self.call(|env, o| {
+            env.call_method(o, jni_str!("menu"), jni_sig!("(I)V"), &[JValue::Int(id)])?;
+            Ok(())
+        });
+    }
+
     pub fn haptic(&self, constant: i32) {
         self.call(|env, o| {
             env.call_method(o, jni_str!("haptic"), jni_sig!("(I)V"), &[JValue::Int(constant)])?;
@@ -74,6 +81,7 @@ impl Sink for ImeSink {
             Action::Backspace => self.0.call_void("backspace"),
             Action::Enter => self.0.enter(self.1.load(Ordering::Relaxed)),
             Action::SwitchIme => self.0.call_void("switch"),
+            Action::Menu(m) => self.0.menu(m.android_id()),
         }
     }
 }

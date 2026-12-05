@@ -1,0 +1,19 @@
+0022 - Frosted glass, bar above the keys, long-press popup, slide trail
+
+Why
+- The keys looked like glass balls (refraction 0.34h, band 0.30h, dispersion 0.35) and bent
+  what is behind them. Frosted glass should blur, not bend: refraction 0.07h, band 0.16h,
+  dispersion 0.04, blur 0.9, specular 0.55, edge_shade 0.12 (palette.rs key_glass).
+- The strip above the keys was empty. It now holds three text cells (Paste | typed word or
+  Select all | Copy), like the iOS bar. Tapping the word accepts it with a space. No dictionary
+  exists, so there are no suggestions; only the word being typed is shown (honest, not faked).
+- Clipboard goes through InputConnection.performContextMenuAction (android.R.id.paste 0x1020022,
+  copy 0x1020021, cut 0x1020020, selectAll 0x102001f). Kotlin only forwards: MnxIme.menu(id).
+- Arabic: side margin 1.5u and gap 3.2u (was 3u / 5u) so keys are wider; glyph size is
+  measured and shrunk so wide letters (ض ص ش س) never leave their key.
+- Long press (0.38 s) on a letter opens a frosted popup: the key's own character first, then
+  alternates (layout::alts). Slide to choose, lift to type. Latin accents, Arabic hamza forms.
+- Sliding across keys leaves a fading trail (visual only). Glide typing would need a dictionary,
+  which does not exist yet.
+- STRIP 34u -> 40u, design height 272u -> 280u, IME height factor 0.756 -> 0.778, so keys keep
+  their size. CI renders use 1080x840.

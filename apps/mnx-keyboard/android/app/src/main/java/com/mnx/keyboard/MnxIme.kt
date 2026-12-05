@@ -16,7 +16,7 @@ import android.view.inputmethod.InputMethodManager
  * The only Kotlin in the app. Android requires the keyboard to be a Java/Kotlin
  * InputMethodService, so this class exists; it holds no logic. Every callback is
  * forwarded to Rust (libmnx_keyboard.so), which builds the view, reads the editor
- * info and touches, draws and decides what to type. The five methods at the end
+ * info and touches, draws and decides what to type. The methods at the end
  * are called back by Rust and only hop to the main thread, in order.
  */
 class MnxIme : InputMethodService(), SurfaceHolder.Callback, View.OnTouchListener {
@@ -97,6 +97,11 @@ class MnxIme : InputMethodService(), SurfaceHolder.Callback, View.OnTouchListene
         main.post {
             if (!switchToNextInputMethod(false)) getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
         }
+    }
+
+    /** android.R.id.copy / paste / cut / selectAll on the field. */
+    fun menu(id: Int) {
+        main.post { currentInputConnection?.performContextMenuAction(id) }
     }
 
     fun haptic(constant: Int) {
