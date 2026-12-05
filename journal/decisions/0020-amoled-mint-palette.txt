@@ -1,0 +1,15 @@
+0020 - New look: AMOLED black, mint and yellow, stronger glass; status bar contrast
+Why: the user disliked the old backdrop (violet/blue blobs, streaks, dots) and wanted true AMOLED black with
+harmonious colours (black / mint green / yellow) and glass that looks like iOS liquid glass.
+Palette (apps/mnx-keyboard/src/palette.rs), shared by the keyboard and the app:
+ - Dark: pure black top, fields of mint, yellow, deep teal, a trace of lime. Backdrop colours are linear light and
+   the swapchain encodes them, so a strength of 0.17 already looked like a flood of green; the working values are 0.02-0.065.
+ - Light: pale mint and cream with the same hues. Accent is mint in both, with its own ink colour (accent_ink) because
+   dark ink on bright mint reads better than white in Dark.
+ - Streaks and dots are gone. The keyboard backdrop is still (no cost when idle); the app drifts (motion 1.8).
+Glass (key_glass): longer bent rim (band 0.30h, refraction 0.34h), dispersion 0.35, hairline border 0.55, edge shade 0.35,
+ specular 1.15, saturation 1.45. Cards and pills use it too.
+Status bar: MnxApp.bars(light) (called by Rust through Host::bars) switches the bar icons dark/white to match the screen;
+ before, white icons were unreadable on the light theme.
+Checked by headless renders of both themes (0 validation errors) and the host type-check of the JNI code.
+Not verified: how it looks on the real panel.

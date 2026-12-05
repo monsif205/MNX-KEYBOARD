@@ -197,7 +197,7 @@ impl GlassApp for KeyboardApp {
             }
             scene.list.shadow(r.offset(0.0, 1.5 * u), r.h * 0.24, 4.0 * u, 4.0 * u, pal.shadow);
             scene.list.glass(r, &pal.key_glass(r.h, tint));
-            let ink = if enter_accent || (on > 0.0 && pal.text[0] > 0.5) { [1.0, 1.0, 1.0, 1.0] } else { pal.text };
+            let ink = if enter_accent { pal.accent_ink } else if on > 0.0 && pal.text[0] > 0.5 { [1.0, 1.0, 1.0, 1.0] } else { pal.text };
             let ink = if on > 0.0 && pal.text[0] < 0.5 { [0.05, 0.06, 0.10, 0.94] } else { ink };
             if let Some(icon) = icon_for(slot.kind, self.board.shift) {
                 let s = r.h * 0.46;

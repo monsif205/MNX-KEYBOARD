@@ -123,6 +123,11 @@ class MnxApp : Activity(), SurfaceHolder.Callback, View.OnTouchListener {
         super.onDestroy()
     }
 
+    /** Called by Rust: dark bar icons on a light screen, white ones on a dark screen. */
+    fun bars(light: Boolean) {
+        runOnUiThread { window.insetsController?.setSystemBarsAppearance(if (light) 24 else 0, 24) }
+    }
+
     override fun surfaceCreated(holder: SurfaceHolder) {}
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = nativeSurface(holder.surface)

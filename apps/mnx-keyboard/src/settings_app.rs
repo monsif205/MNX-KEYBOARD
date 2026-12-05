@@ -8,7 +8,7 @@ use crate::settings::{self, Theme};
 use crate::update::{self, State};
 use mnx_glass::anim::Spring;
 use mnx_glass::app::{FrameInput, GlassApp};
-use mnx_glass::glass::{Backdrop, GlassMaterial, SceneInput};
+use mnx_glass::glass::{GlassMaterial, SceneInput};
 use mnx_glass::input::Phase;
 use mnx_glass::text::{Align, TextStyle, TextSystem};
 use mnx_glass::ui::{Rect, Scroll, Segmented, Toggle};
@@ -47,6 +47,7 @@ pub struct SettingsApp {
     settle: f32,
     view_h: f32,
     to_end: bool,
+    bars_light: Option<bool>,
     has_crash: bool,
     log_size: u64,
     cache_size: u64,
@@ -79,6 +80,7 @@ impl SettingsApp {
             settle: 0.6,
             view_h: 800.0,
             to_end: false,
+            bars_light: None,
             has_crash: false,
             log_size: 0,
             cache_size: 0,
@@ -205,7 +207,7 @@ impl Ctx<'_> {
         m.band = r.h * 0.4;
         m.refraction = r.h * 0.3;
         self.scene.list.glass(s, &m);
-        let ink = if primary { [1.0, 1.0, 1.0, 1.0] } else { self.pal.text };
+        let ink = if primary { self.pal.accent_ink } else { self.pal.text };
         self.scene.label(s, TextStyle::new(13.0 * self.u, ink).align(Align::Center), label);
         self.tapped(r)
     }
@@ -238,8 +240,13 @@ impl GlassApp for SettingsApp {
         }
         self.mode.set_target(if self.dark(input) { 0.0 } else { 1.0 });
         self.mode.step(dt);
+        let light = self.mode.value > 0.5;
+        if self.bars_light != Some(light) {
+            self.bars_light = Some(light);
+            self.host.bars(light);
+        }
         let k = self.mode.value.clamp(0.0, 1.0);
-        let pal = lively(Palette::dark(), true).mix(&lively(Palette::light(), false), k);
+        let pal = Palette::dark().mix(&Palette::light(), k).drifting(1.8);
 
         // keep state that other threads or the system change
         let now = self.updates.lock().map(|g| g.clone()).unwrap_or(State::Idle);
@@ -576,17 +583,4 @@ impl SettingsApp {
         }
         back
     }
-}
-
-/// The app's backdrop keeps its colour fields drifting (and, in Dark, the light streaks
-/// and dot lattice of the library backdrop) so the glass always has something moving to refract.
-fn lively(mut p: Palette, dark: bool) -> Palette {
-    if dark {
-        p.backdrop = Backdrop::dark();
-        p.backdrop.motion = 1.8;
-    } else {
-        p.backdrop.motion = 1.8;
-        p.backdrop.dots = -0.018;
-    }
-    p
 }

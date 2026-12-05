@@ -15,6 +15,8 @@ pub trait Host: Send + Sync {
     fn open_install_permission(&self);
     /// Hands the APK to the system installer.
     fn install(&self, apk: &Path);
+    /// Dark icons in the status and navigation bars (for a light screen) or white ones.
+    fn bars(&self, _light: bool) {}
     /// Private folder (settings, logs, downloads).
     fn data_dir(&self) -> PathBuf;
 }

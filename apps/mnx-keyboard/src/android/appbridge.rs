@@ -198,6 +198,14 @@ impl Host for AndroidHost {
         });
     }
 
+    fn bars(&self, light: bool) {
+        // MnxApp.bars hops to the main thread
+        self.run((), "bars", |env, act| {
+            env.call_method(act, jni_str!("bars"), jni_sig!("(Z)V"), &[JValue::Bool(light)])?;
+            Ok(())
+        });
+    }
+
     fn data_dir(&self) -> PathBuf {
         self.data.clone()
     }
