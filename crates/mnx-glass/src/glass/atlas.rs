@@ -29,6 +29,8 @@ pub struct Atlas {
     pub pending: Vec<Upload>,
     /// Set when the glyph band filled up; the text cache then starts over.
     pub glyphs_full: bool,
+    /// Counts band resets, so caches that hold atlas positions know when they are stale.
+    pub epoch: u32,
 }
 
 impl Default for Atlas {
@@ -54,6 +56,7 @@ impl Atlas {
             tick: 0,
             pending: Vec::new(),
             glyphs_full: false,
+            epoch: 0,
         }
     }
 
@@ -100,6 +103,7 @@ impl Atlas {
         self.shelf_y = 0;
         self.shelf_h = 0;
         self.glyphs_full = false;
+        self.epoch = self.epoch.wrapping_add(1);
     }
 
     pub fn cell_origin(&self, cell: usize) -> (u32, u32) {

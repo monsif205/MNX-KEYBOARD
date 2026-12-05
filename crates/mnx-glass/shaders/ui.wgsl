@@ -413,6 +413,11 @@ fn shade_glass(px: vec2<f32>, d: f32, n: vec2<f32>, coh: f32, tint: vec4<f32>, p
 
     let line = 1.0 - smoothstep(0.0, 1.0, -d);
     c = mix(c, vec3<f32>(1.0), line * p2.x);
+    if (f.time.w > 0.5) {
+        // see-through: the glass only adds its tint and light over the window behind it
+        let a = clamp(max(tint.a, max(c.r, max(c.g, c.b))), 0.0, 1.0) * cover;
+        return vec4<f32>(min(c * cover, vec3<f32>(a)), a);
+    }
     return vec4<f32>(c * cover, cover);
 }
 
@@ -464,7 +469,7 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
         let half = in.rect.zw * 0.5;
         let r = clamp(in.p0.x, 0.0, min(half.x, half.y));
         let d = sd_rrect(in.px - in.rect.xy - half, half, r);
-        let cover = clamp(0.5 - d, 0.0, 1.0) * in.color.a;
+        var cover = clamp(0.5 - d, 0.0, 1.0) * in.color.a;
         if (cover <= 0.0) {
             discard;
         }
@@ -474,7 +479,10 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
         if (in.p0.z > 0.5) {
             c = textureSampleLevel(photo, lin, uv, 0.0).rgb;
         } else {
-            c = textureSampleLevel(atlas, lin, uv, 0.0).rgb;
+            // atlas pictures keep their own alpha (emoji have transparent corners)
+            let t = textureSampleLevel(atlas, lin, uv, 0.0);
+            c = t.rgb;
+            cover = cover * t.a;
         }
         c = c * in.color.rgb;
         return vec4<f32>(c * cover, cover);

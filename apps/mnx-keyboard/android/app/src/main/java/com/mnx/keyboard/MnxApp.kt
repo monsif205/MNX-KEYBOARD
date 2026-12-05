@@ -128,6 +128,25 @@ class MnxApp : Activity(), SurfaceHolder.Callback, View.OnTouchListener {
         runOnUiThread { window.insetsController?.setSystemBarsAppearance(if (light) 24 else 0, 24) }
     }
 
+    /** Called by Rust: puts text on the clipboard. */
+    fun copyText(text: String) {
+        runOnUiThread {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("MNX log", text))
+        }
+    }
+
+    /** Called by Rust: opens a web address in the browser. */
+    fun openUrl(url: String) {
+        runOnUiThread {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+            } catch (e: Throwable) {
+                Toast.makeText(this, "No browser found", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     override fun surfaceCreated(holder: SurfaceHolder) {}
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = nativeSurface(holder.surface)

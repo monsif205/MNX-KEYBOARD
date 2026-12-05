@@ -45,7 +45,9 @@ jobs:
           run light-ar MNX_THEME=light MNX_KB_LANG=ar MNX_KB_SHIFT=once
           run dark-sym MNX_THEME=dark MNX_KB_LAYER=sym
           run light-more MNX_THEME=light MNX_KB_LAYER=more
-          env MNX_APP=settings MNX_THEME=dark cargo run --release -p glass-headless -- kb-app-dark.ppm 720 1560 20
+          run dark-emoji MNX_THEME=dark MNX_KB_EMOJI=1
+          run dark-see MNX_THEME=dark MNX_SEE=1
+          for p in home look system; do env MNX_APP=settings MNX_THEME=dark MNX_PAGE=$p cargo run --release -p glass-headless -- kb-app-$p.ppm 720 1560 20; done
           env MNX_APP=settings MNX_THEME=light MNX_PAGE=log cargo run --release -p glass-headless -- kb-app-log.ppm 720 1560 20
 
       - uses: actions/upload-artifact@v4

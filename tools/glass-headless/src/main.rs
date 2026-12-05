@@ -38,6 +38,23 @@ impl Platform for ScriptPlatform {
     fn system_dark(&self) -> Option<bool> {
         self.dark
     }
+    /// Stand-in for the system emoji font: a coloured disc per code point.
+    fn emoji_bitmap(&self, text: &str, px: u32) -> Option<Vec<u8>> {
+        let h = text.chars().fold(7u32, |a, c| a.wrapping_mul(31).wrapping_add(c as u32));
+        let col = [90 + (h & 0x7f) as u8, 90 + ((h >> 7) & 0x7f) as u8, 90 + ((h >> 14) & 0x7f) as u8];
+        let n = px as f32;
+        let mut out = vec![0u8; (px * px * 4) as usize];
+        for y in 0..px {
+            for x in 0..px {
+                let (dx, dy) = (x as f32 + 0.5 - n * 0.5, y as f32 + 0.5 - n * 0.5);
+                let d = (dx * dx + dy * dy).sqrt();
+                let a = ((n * 0.45 - d).clamp(0.0, 1.0) * 255.0) as u8;
+                let i = ((y * px + x) * 4) as usize;
+                out[i..i + 4].copy_from_slice(&[col[0], col[1], col[2], a]);
+            }
+        }
+        Some(out)
+    }
     fn system_language(&self) -> Option<String> {
         self.lang.clone()
     }
@@ -50,6 +67,12 @@ fn env_is(name: &str, value: &str) -> bool {
 /// Keyboard with the state asked for by env: MNX_KB_LANG=ar, MNX_KB_LAYER=sym|more, MNX_KB_SHIFT=once|caps, MNX_THEME.
 fn kb_app() -> KeyboardApp {
     let mut app = KeyboardApp::new(Box::new(Recorder::default()));
+    if std::env::var("MNX_SEE").is_ok() {
+        mnx_keyboard::settings::SEE_THROUGH.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    if std::env::var("MNX_KB_EMOJI").is_ok() {
+        app.board.emoji = true;
+    }
     if env_is("MNX_KB_LANG", "ar") {
         app.board.lang = Lang::Ar;
     }
@@ -120,7 +143,7 @@ fn main() {
         images: targets.iter().map(|t| t.image).collect(),
         views: targets.iter().map(|t| t.view).collect(),
     };
-    let mut renderer = GlassRenderer::with_config(core, &sc, mnx_glass::glass::GlassConfig { max_instances: 2048, ..mnx_glass::glass::GlassConfig::compact() }).expect("renderer");
+    let mut renderer = GlassRenderer::with_config(core, &sc, mnx_glass::glass::GlassConfig { atlas_size: 1024, glyph_band: 1024, max_instances: 2048, ..mnx_glass::glass::GlassConfig::compact() }).expect("renderer");
 
     let pool_info = vk::CommandPoolCreateInfo::default()
         .queue_family_index(core.queue_family)
@@ -141,8 +164,11 @@ fn main() {
         mnx_keyboard::applog::init(&dir, true);
         log::info!("headless settings render");
         let mut a = SettingsApp::new(std::sync::Arc::new(NoHost { enabled: true, selected: env_is("MNX_SELECTED", "1"), dir }));
-        if env_is("MNX_PAGE", "log") {
-            a.open_log();
+        if let Some(i) = ["home", "look", "system", "log"].iter().position(|p| env_is("MNX_PAGE", p)) {
+            a.select_tab(i);
+            if i == 3 {
+                a.open_log();
+            }
         }
         Box::new(a)
     } else {

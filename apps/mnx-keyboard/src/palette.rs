@@ -59,6 +59,12 @@ impl Palette {
     }
 
     /// The same palette with the colour fields drifting (the app screen; the keyboard stays still).
+    /// For see-through mode: no backdrop of our own, the system shows the app (blurred) instead.
+    pub fn without_backdrop(mut self) -> Self {
+        self.backdrop = Backdrop { top: [0.0; 3], bottom: [0.0; 3], blobs: [([0.0; 3], 0.0); 4], dots: 0.0, streaks: 0.0, motion: 0.0 };
+        self
+    }
+
     pub fn drifting(mut self, speed: f32) -> Self {
         self.backdrop.motion = speed;
         self
@@ -72,6 +78,8 @@ impl Palette {
     /// Frosted glass: a flat, strongly blurred slab with a thin bright rim. The
     /// refraction is small so the backdrop is softened, never bent or warped.
     pub fn key_glass(&self, h: f32, tint: [f32; 4]) -> GlassMaterial {
-        GlassMaterial { radius: h * 0.26, band: h * 0.16, refraction: h * 0.07, dispersion: 0.04, blur: 0.9, specular: 0.55, saturation: 1.2, tint, border: 0.4, edge_shade: 0.12, adapt: 0.0, ..GlassMaterial::default() }
+        let s = crate::settings::get();
+        let (frost, bend, shine) = (s.frost as f32 / 100.0, s.bend as f32 / 100.0, s.shine as f32 / 100.0);
+        GlassMaterial { radius: h * 0.26, band: h * (0.08 + 0.16 * bend), refraction: h * 0.14 * bend, dispersion: 0.04, blur: 0.4 + 0.6 * frost, specular: 1.1 * shine, saturation: 1.2, tint, border: 0.4, edge_shade: 0.12, adapt: 0.0, ..GlassMaterial::default() }
     }
 }

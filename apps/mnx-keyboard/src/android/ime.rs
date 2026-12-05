@@ -56,6 +56,20 @@ impl Service {
         });
     }
 
+    /// RGBA pixels of an emoji from the system font (Kotlin draws it, any thread).
+    pub fn emoji(&self, text: &str, px: u32) -> Option<Vec<u8>> {
+        let mut out = None;
+        self.call(|env, o| {
+            let s = env.new_string(text)?;
+            let arr = env.call_method(o, jni_str!("emoji"), jni_sig!("(Ljava/lang/String;I)[B"), &[JValue::Object(&s), JValue::Int(px as i32)])?.l()?;
+            let barr = jni::objects::JByteArray::cast_local(env, arr)?;
+            let bytes = env.convert_byte_array(&barr)?;
+            out = Some(bytes);
+            Ok(())
+        });
+        out
+    }
+
     pub fn menu(&self, id: i32) {
         self.call(|env, o| {
             env.call_method(o, jni_str!("menu"), jni_sig!("(I)V"), &[JValue::Int(id)])?;
@@ -118,6 +132,10 @@ impl Platform for ImePlatform {
 
     fn data_dir(&self) -> Option<PathBuf> {
         Some(self.data.clone())
+    }
+
+    fn emoji_bitmap(&self, text: &str, px: u32) -> Option<Vec<u8>> {
+        self.service.emoji(text, px)
     }
 
     fn system_dark(&self) -> Option<bool> {

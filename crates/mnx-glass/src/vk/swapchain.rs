@@ -51,11 +51,13 @@ pub fn create(p: &SwapchainParams) -> GlassResult<Swapchain> {
         count = count.min(caps.max_image_count);
     }
 
-    let alpha = [
-        vk::CompositeAlphaFlagsKHR::OPAQUE,
-        vk::CompositeAlphaFlagsKHR::INHERIT,
-        vk::CompositeAlphaFlagsKHR::PRE_MULTIPLIED,
-    ]
+    // see-through windows want premultiplied alpha first; everything else wants opaque
+    let order = if TRANSPARENT.load(std::sync::atomic::Ordering::Relaxed) {
+        [vk::CompositeAlphaFlagsKHR::PRE_MULTIPLIED, vk::CompositeAlphaFlagsKHR::INHERIT, vk::CompositeAlphaFlagsKHR::OPAQUE]
+    } else {
+        [vk::CompositeAlphaFlagsKHR::OPAQUE, vk::CompositeAlphaFlagsKHR::INHERIT, vk::CompositeAlphaFlagsKHR::PRE_MULTIPLIED]
+    };
+    let alpha = order
     .into_iter()
     .find(|a| caps.supported_composite_alpha.contains(*a))
     .unwrap_or(vk::CompositeAlphaFlagsKHR::INHERIT);
@@ -145,3 +147,6 @@ pub fn color_range() -> vk::ImageSubresourceRange {
         layer_count: 1,
     }
 }
+
+/// Ask for a swapchain that blends with what is behind the window (set before the surface is created).
+pub static TRANSPARENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

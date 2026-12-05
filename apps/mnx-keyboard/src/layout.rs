@@ -53,6 +53,8 @@ pub enum Kind {
     Space,
     Enter,
     Globe,
+    /// Opens the emoji panel.
+    Emoji,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -82,12 +84,12 @@ const fn k(kind: Kind, w: f32) -> Def {
 const EN_1: Row = &[cs("q", "Q"), cs("w", "W"), cs("e", "E"), cs("r", "R"), cs("t", "T"), cs("y", "Y"), cs("u", "U"), cs("i", "I"), cs("o", "O"), cs("p", "P")];
 const EN_2: Row = &[cs("a", "A"), cs("s", "S"), cs("d", "D"), cs("f", "F"), cs("g", "G"), cs("h", "H"), cs("j", "J"), cs("k", "K"), cs("l", "L")];
 const EN_3: Row = &[k(Kind::Shift, 1.5), cs("z", "Z"), cs("x", "X"), cs("c", "C"), cs("v", "V"), cs("b", "B"), cs("n", "N"), cs("m", "M"), k(Kind::Backspace, 1.5)];
-const EN_4: Row = &[k(Kind::Symbols, 1.4), k(Kind::Globe, 1.1), cw(",", 0.9), k(Kind::Space, 3.6), cw(".", 0.9), k(Kind::Enter, 2.1)];
+const EN_4: Row = &[k(Kind::Symbols, 1.4), k(Kind::Globe, 1.1), k(Kind::Emoji, 0.9), k(Kind::Space, 3.6), cw(".", 0.9), k(Kind::Enter, 2.1)];
 
 const AR_1: Row = &[cs("ض", "ً"), cs("ص", "ٌ"), cs("ث", "ٍ"), cs("ق", "َ"), cs("ف", "ُ"), cs("غ", "ِ"), cs("ع", "ّ"), cs("ه", "ْ"), cs("خ", "ٰ"), cs("ح", "ء"), cs("ج", "أ")];
 const AR_2: Row = &[cs("ش", "آ"), cs("س", "؟"), cs("ي", "؛"), cs("ب", "!"), cs("ل", ":"), cs("ا", "٪"), cs("ت", "ـ"), cs("ن", "-"), cs("م", "/"), cs("ك", "("), cs("ط", ")")];
 const AR_3: Row = &[k(Kind::Shift, 1.0), cs("د", "إ"), cs("ذ", "\""), c("ر"), c("ز"), c("لا"), c("ى"), c("ة"), c("و"), c("ظ"), k(Kind::Backspace, 1.0)];
-const AR_4: Row = &[k(Kind::Symbols, 1.5), k(Kind::Globe, 1.2), cw("،", 0.9), k(Kind::Space, 3.7), cw(".", 0.9), k(Kind::Enter, 2.8)];
+const AR_4: Row = &[k(Kind::Symbols, 1.5), k(Kind::Globe, 1.2), k(Kind::Emoji, 0.9), k(Kind::Space, 3.7), cw(".", 0.9), k(Kind::Enter, 2.8)];
 
 const S1_EN_1: Row = &[c("1"), c("2"), c("3"), c("4"), c("5"), c("6"), c("7"), c("8"), c("9"), c("0")];
 const S1_EN_2: Row = &[c("-"), c("/"), c(":"), c(";"), c("("), c(")"), c("$"), c("&"), c("@"), c("\"")];
@@ -134,7 +136,7 @@ pub fn alts(base: &str) -> &'static [&'static str] {
         "و" => &["ؤ"],
         "ه" => &["ة"],
         "ك" => &["ک"],
-        "." => &["…", "·"],
+        "." => &[",", "،", "…", "·"],
         "-" => &["–", "—"],
         "$" => &["€", "£", "¥"],
         "'" => &["‘", "’"],

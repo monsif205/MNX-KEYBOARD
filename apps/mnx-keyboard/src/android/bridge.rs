@@ -91,7 +91,7 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeCreate<'a>(mut env: En
             .spawn(move || {
                 let app = KeyboardApp::new(Box::new(ImeSink(svc2.clone(), enter2)));
                 let platform = Box::new(ImePlatform { service: svc2, dark: dark2, data });
-                runner::run(rx, Box::new(app), platform, mnx_glass::glass::GlassConfig::compact());
+                runner::run(rx, Box::new(app), platform, mnx_glass::glass::GlassConfig { atlas_size: 1024, glyph_band: 1024, max_instances: 1024, ..mnx_glass::glass::GlassConfig::compact() });
             })
             .map_err(|_| jni::errors::Error::NullPtr("thread"))?;
         *host = Some(Host { tx, dark: dark_flag, enter });
@@ -108,8 +108,15 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeView<'a>(mut env: EnvU
         log::info!("nativeView");
         let view = env.new_object(jni_str!("android/view/SurfaceView"), jni_sig!("(Landroid/content/Context;)V"), &[JValue::Object(&service)])?;
         let holder = env.call_method(&view, jni_str!("getHolder"), jni_sig!("()Landroid/view/SurfaceHolder;"), &[])?.l()?;
-        // PixelFormat.OPAQUE
-        env.call_method(&holder, jni_str!("setFormat"), jni_sig!("(I)V"), &[JValue::Int(-1)])?;
+        // Window blur (Android 12+): the service asks the system for it, and only then do we make
+        // the surface translucent and the swapchain premultiplied; otherwise the old opaque path.
+        let want = crate::settings::get().blur;
+        let ok = want && env.call_method(&service, jni_str!("blurSupported"), jni_sig!("()Z"), &[]).and_then(|v| v.z()).unwrap_or(false);
+        crate::settings::SEE_THROUGH.store(ok, Ordering::Relaxed);
+        mnx_glass::vk::swapchain::TRANSPARENT.store(ok, Ordering::Relaxed);
+        // PixelFormat.TRANSLUCENT -3, OPAQUE -1
+        env.call_method(&holder, jni_str!("setFormat"), jni_sig!("(I)V"), &[JValue::Int(if ok { -3 } else { -1 })])?;
+        log::info!("see-through keyboard: wanted {want}, system allows {ok}");
         env.call_method(&holder, jni_str!("addCallback"), jni_sig!("(Landroid/view/SurfaceHolder$Callback;)V"), &[JValue::Object(&service)])?;
         env.call_method(&view, jni_str!("setOnTouchListener"), jni_sig!("(Landroid/view/View$OnTouchListener;)V"), &[JValue::Object(&service)])?;
         // same proportions as the layout (360 x 280) in portrait, about half the screen in landscape
@@ -123,6 +130,7 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeView<'a>(mut env: EnvU
         let params = env.new_object(jni_str!("android/widget/FrameLayout$LayoutParams"), jni_sig!("(II)V"), &[JValue::Int(-1), JValue::Int(height)])?;
         env.call_method(&root, jni_str!("addView"), jni_sig!("(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V"), &[JValue::Object(&view), JValue::Object(&params)])?;
         log::info!("keyboard view height {height}px (screen {w}x{h})");
+        let _ = env.call_method(&service, jni_str!("applyBlur"), jni_sig!("(Z)V"), &[JValue::Bool(ok)]);
         let view = root;
         Ok(view)
     });

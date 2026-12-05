@@ -206,6 +206,22 @@ impl Host for AndroidHost {
         });
     }
 
+    fn copy_text(&self, text: &str) {
+        self.run((), "copy_text", |env, act| {
+            let s = env.new_string(text)?;
+            env.call_method(act, jni_str!("copyText"), jni_sig!("(Ljava/lang/String;)V"), &[JValue::Object(&s)])?;
+            Ok(())
+        });
+    }
+
+    fn open_url(&self, url: &str) {
+        self.run((), "open_url", |env, act| {
+            let s = env.new_string(url)?;
+            env.call_method(act, jni_str!("openUrl"), jni_sig!("(Ljava/lang/String;)V"), &[JValue::Object(&s)])?;
+            Ok(())
+        });
+    }
+
     fn data_dir(&self) -> PathBuf {
         self.data.clone()
     }

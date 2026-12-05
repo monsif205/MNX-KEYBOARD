@@ -1,0 +1,28 @@
+0024 - Emoji panel, see-through keyboard (system blur), glass tunables
+
+Emoji
+- No emoji font is parsed by us. The pictures come from the system's own text engine:
+  MnxIme.emoji(text, px) draws the emoji on a Bitmap and returns straight RGBA. This works for
+  every emoji (ZWJ, variation selectors) on any Android font. It is the one more piece of Kotlin,
+  and it holds no logic. Platform::emoji_bitmap is the Rust side (default None).
+- Pictures go to the glyph band of the atlas on first use, never more than what is on screen.
+  Atlas for the keyboard is 1024x1024 (4 MB GPU, was 1 MB) which holds ~220 emoji at 64 px.
+  When the text cache restarts the band, Atlas.epoch changes and the emoji cache is dropped.
+- Only Unicode 12 or older emoji are listed, so any Android 10+ font draws them.
+- Panel (emoji.rs): 4 rows scrolling sideways, category bar (ABC | 8 categories | delete),
+  recents (32, in recent_emoji.txt). The key sits where the comma was; "," and "،" moved to
+  the long-press of ".".
+- The image shader now honours the texel alpha of atlas pictures.
+
+See-through
+- A system keyboard cannot read the app behind it, but Android 12+ blurs what is behind a window
+  itself: Window.setBackgroundBlurRadius (MnxIme.applyBlur) with a transparent window.
+- Rust side: premultiplied swapchain (vk::swapchain::TRANSPARENT), translucent surface
+  format, FrameUniforms.time[3]=1: blit writes alpha 0, the keyboard draws no backdrop, glass
+  returns only its tint and light with alpha. Without support (Android <12, blur disabled by
+  the device, or setting off) the old opaque path runs unchanged.
+- Checked: host render with MNX_SEE=1 (0 validation errors). NOT checked: a real device.
+
+Glass tunables
+- Settings: blur (see-through on/off), frost, bend, shine (0..100). key_glass reads them, so the
+  app's Glass page can change the keyboard live.

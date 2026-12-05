@@ -17,6 +17,10 @@ pub trait Host: Send + Sync {
     fn install(&self, apk: &Path);
     /// Dark icons in the status and navigation bars (for a light screen) or white ones.
     fn bars(&self, _light: bool) {}
+    /// Puts text on the clipboard.
+    fn copy_text(&self, _text: &str) {}
+    /// Opens a web address in the browser.
+    fn open_url(&self, _url: &str) {}
     /// Private folder (settings, logs, downloads).
     fn data_dir(&self) -> PathBuf;
 }

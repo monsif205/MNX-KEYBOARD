@@ -23,11 +23,19 @@ pub struct Settings {
     pub logs: bool,
     /// Keep the compiled Vulkan pipelines on disk for a faster start.
     pub cache: bool,
+    /// See the app behind the keyboard, blurred by the system (needs Android 12+ and a device that allows it).
+    pub blur: bool,
+    /// Glass look, 0..=100: how frosted, how much it bends light, how shiny.
+    /// Let the backdrop of the app drift (costs GPU time while the app is open).
+    pub motion: bool,
+    pub frost: u8,
+    pub bend: u8,
+    pub shine: u8,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { theme: Theme::Auto, haptics: true, logs: true, cache: true }
+        Self { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, frost: 90, bend: 50, shine: 50 }
     }
 }
 
@@ -36,7 +44,7 @@ struct State {
     value: Settings,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { dir: None, value: Settings { theme: Theme::Auto, haptics: true, logs: true, cache: true } });
+static STATE: Mutex<State> = Mutex::new(State { dir: None, value: Settings { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, frost: 90, bend: 50, shine: 50 } });
 
 fn parse(text: &str) -> Settings {
     let mut s = Settings::default();
@@ -54,6 +62,11 @@ fn parse(text: &str) -> Settings {
             "haptics" => s.haptics = on,
             "logs" => s.logs = on,
             "cache" => s.cache = on,
+            "blur" => s.blur = on,
+            "motion" => s.motion = on,
+            "frost" => s.frost = v.trim().parse().unwrap_or(90).min(100),
+            "bend" => s.bend = v.trim().parse().unwrap_or(50).min(100),
+            "shine" => s.shine = v.trim().parse().unwrap_or(50).min(100),
             _ => {}
         }
     }
@@ -66,7 +79,7 @@ fn render(s: &Settings) -> String {
         Theme::Dark => "dark",
         Theme::Light => "light",
     };
-    format!("theme={theme}\nhaptics={}\nlogs={}\ncache={}\n", s.haptics as u8, s.logs as u8, s.cache as u8)
+    format!("theme={theme}\nhaptics={}\nlogs={}\ncache={}\nblur={}\nmotion={}\nfrost={}\nbend={}\nshine={}\n", s.haptics as u8, s.logs as u8, s.cache as u8, s.blur as u8, s.motion as u8, s.frost, s.bend, s.shine)
 }
 
 /// Loads the settings from `dir` (defaults when absent) and remembers the folder.
@@ -77,6 +90,13 @@ pub fn load(dir: &Path) -> Settings {
         st.value = value;
     }
     value
+}
+
+/// True once the system window blur is working (set by the keyboard service at start).
+pub static SEE_THROUGH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn see_through() -> bool {
+    SEE_THROUGH.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Current settings.
@@ -100,7 +120,7 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let s = Settings { theme: Theme::Dark, haptics: false, logs: true, cache: false };
+        let s = Settings { theme: Theme::Dark, haptics: false, logs: true, cache: false, blur: false, motion: false, frost: 70, bend: 20, shine: 90 };
         assert_eq!(parse(&render(&s)), s);
     }
 

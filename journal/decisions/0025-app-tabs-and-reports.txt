@@ -1,0 +1,16 @@
+0025 - App in four pages with a floating tab bar; log report to GitHub
+
+- The app is now Home / Look / System / Logs behind the library's own TabBar (iOS 26 style
+  floating glass pill with the liquid selection lens that follows the finger on a long press).
+  The round button next to it opens the keyboard picker. Back returns to Home.
+- Home: status, enable/choose, updates. Look: theme, glass editor (frost, bend, shine, live
+  preview, the real keyboard follows at once), see-through blur. System: haptics, moving
+  background (off = the page only redraws while something moves), shader cache, memory in use
+  (VmRSS of the process, so the 50 MB goal can be checked on the phone). Logs: switch, size,
+  clear, send, the log text.
+- Send to GitHub: the report (version, last crash, log tail) goes to the clipboard and a
+  prefilled issue page opens in the browser. No token is stored in the app, nothing is
+  uploaded behind the person's back.
+- Settings gained: blur, motion, frost, bend, shine (settings.txt).
+- Checked: host render of all four pages (0 validation errors), host type-check of the JNI
+  code. Not checked on a device.

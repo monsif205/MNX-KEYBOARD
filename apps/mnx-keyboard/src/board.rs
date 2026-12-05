@@ -47,6 +47,8 @@ pub struct Board {
     repeat_count: u32,
     /// Letters typed since the last space or punctuation (shown in the bar above the keys).
     pub word: String,
+    /// The emoji panel is open (set by the Emoji key, cleared by the panel).
+    pub emoji: bool,
     /// The word typed before it (lower case), for next-word prediction.
     pub prev_word: String,
     pub pred: crate::predict::Predictor,
@@ -69,6 +71,7 @@ impl Default for Board {
             repeat_at: None,
             repeat_count: 0,
             word: String::new(),
+            emoji: false,
             prev_word: String::new(),
             pred: crate::predict::Predictor::new(),
             langs: vec![Lang::En, Lang::Ar],
@@ -230,6 +233,9 @@ impl Board {
             Kind::MoreSymbols => {
                 self.layer = if self.layer == Layer::Symbols { Layer::MoreSymbols } else { Layer::Symbols };
             }
+            Kind::Emoji => {
+                self.emoji = true;
+            }
             Kind::Globe => {
                 self.word.clear();
                 if self.langs.len() > 1 {
@@ -280,7 +286,7 @@ impl Board {
             Kind::MoreSymbols => if self.layer == Layer::Symbols { if self.lang.is_arabic() { "#+=" } else { "#+=" } } else if self.lang.is_arabic() { "١٢٣" } else { "123" }.into(),
             Kind::Space => if self.lang.is_arabic() { "العربية" } else { "English" }.into(),
             Kind::Enter => self.enter_label().into(),
-            Kind::Shift | Kind::Backspace | Kind::Globe => String::new(),
+            Kind::Shift | Kind::Backspace | Kind::Globe | Kind::Emoji => String::new(),
         }
     }
 

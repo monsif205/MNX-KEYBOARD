@@ -7,6 +7,8 @@ pub mod board;
 pub mod geometry;
 pub mod layout;
 pub mod predict;
+pub mod emoji_data;
+pub mod emoji;
 pub mod palette;
 pub mod settings;
 pub mod settings_app;

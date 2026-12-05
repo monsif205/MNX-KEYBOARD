@@ -34,6 +34,11 @@ pub trait Platform {
     fn system_dark(&self) -> Option<bool> {
         None
     }
+    /// Colour picture of `text` (an emoji) as straight-alpha RGBA, `px` x `px`, drawn by the
+    /// system's own text engine so every emoji the device knows works. None where unsupported.
+    fn emoji_bitmap(&self, _text: &str, _px: u32) -> Option<Vec<u8>> {
+        None
+    }
     /// Two-letter system language code such as "ar" or "en", if known.
     fn system_language(&self) -> Option<String> {
         None

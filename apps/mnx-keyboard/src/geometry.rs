@@ -28,6 +28,9 @@ pub struct Geo {
     pub slots: [Slot; MAX_KEYS],
     pub count: usize,
     pub strip: f32,
+    /// Height of a key row and the y of the bottom row (the emoji panel lines up with them).
+    pub key_h: f32,
+    pub bar_y: f32,
 }
 
 impl Geo {
@@ -57,7 +60,7 @@ impl Geo {
                 x += d.w * unit;
             }
         }
-        Geo { u, slots, count: n, strip }
+        Geo { u, slots, count: n, strip, key_h, bar_y: top + 3.0 * (key_h + ROW_GAP * u) }
     }
 
     /// Key under (x, y). Gaps and edges belong to the nearest key, so a tap never falls between keys.

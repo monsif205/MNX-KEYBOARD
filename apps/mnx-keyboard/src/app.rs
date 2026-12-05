@@ -3,6 +3,7 @@
 //! moves the choice); Shift, Backspace and the layer keys act on touch.
 
 use crate::board::{Board, Enter, Shift};
+use crate::emoji::EmojiPanel;
 use crate::geometry::{Geo, MAX_KEYS};
 use crate::layout::{Kind, Layer};
 use crate::palette::Palette;
@@ -62,6 +63,8 @@ pub struct KeyboardApp {
     bar: [Option<String>; 3],
     bar_words: bool,
     pred_loaded: bool,
+    emoji: EmojiPanel,
+    emoji_open: bool,
     /// Layer the springs were last laid out for (they reset when it changes).
     shape: (bool, Layer),
     /// Force dark / light instead of following the system (tools, tests).
@@ -86,6 +89,8 @@ impl KeyboardApp {
             bar: [None, None, None],
             bar_words: false,
             pred_loaded: false,
+            emoji: EmojiPanel::default(),
+            emoji_open: false,
             shape: (false, Layer::Letters),
             force_dark: None,
         }
@@ -248,6 +253,7 @@ impl GlassApp for KeyboardApp {
         if !self.pred_loaded {
             self.pred_loaded = true;
             if let Some(d) = input.platform.data_dir() {
+                self.emoji.load(Some(d.clone()));
                 self.board.pred.load(d);
             }
         }
@@ -267,8 +273,22 @@ impl GlassApp for KeyboardApp {
         scene.text.set_arabic(true);
 
         // input
+        if self.board.emoji != self.emoji_open {
+            self.emoji_open = self.board.emoji;
+            self.pointers = [None; POINTERS];
+            if self.emoji_open {
+                self.emoji.open();
+            }
+        }
         self.settle = if input.touches.is_empty() && self.pointers.iter().all(|p| p.is_none()) { (self.settle - dt).max(0.0) } else { SETTLE };
-        self.handle_touches(input, &geo);
+        if self.emoji_open {
+            if self.emoji.touches(input, &geo, &mut self.board, self.sink.as_mut()) {
+                self.board.emoji = false;
+                self.emoji_open = false;
+            }
+        } else {
+            self.handle_touches(input, &geo);
+        }
         let mut backspace_held = false;
         for p in self.pointers.iter_mut().flatten() {
             p.held += dt;
@@ -301,14 +321,22 @@ impl GlassApp for KeyboardApp {
         }
         self.mode.set_target(if self.effective_dark(input) { 0.0 } else { 1.0 });
         self.mode.step(dt);
+        let see = crate::settings::see_through() && crate::settings::get().blur;
         let pal = Palette::dark().mix(&Palette::light(), self.mode.value.clamp(0.0, 1.0));
+        let pal = if see { pal.without_backdrop() } else { pal };
 
         // backdrop
         scene.blur_levels = 3;
         scene.uniforms.time = [0.0, dt, 1.0, 0.0];
         scene.uniforms.light = [-0.5, -0.85, 1.0, 0.0];
         pal.backdrop.apply(&mut scene.uniforms);
+        scene.uniforms.time[3] = if see { 1.0 } else { 0.0 };
         scene.uniforms.begin_group(0.0);
+
+        if self.emoji_open {
+            self.emoji.draw(scene, input.platform, &pal, &geo, w, dt, self.board.lang.is_arabic());
+            return;
+        }
 
         // keys
         for i in 0..geo.count {
@@ -330,6 +358,11 @@ impl GlassApp for KeyboardApp {
             if let Some(icon) = icon_for(slot.kind, self.board.shift) {
                 let s = r.h * 0.46;
                 scene.list.icon(Rect::new(r.x + (r.w - s) * 0.5, r.y + (r.h - s) * 0.5, s, s), icon, ink);
+                continue;
+            }
+            if slot.kind == Kind::Emoji {
+                let s = r.h * 0.5;
+                self.emoji.draw_one(scene, input.platform, "🙂", Rect::new(r.x + (r.w - s) * 0.5, r.y + (r.h - s) * 0.5, s, s), 40);
                 continue;
             }
             let label = self.board.label(slot.kind);
@@ -410,6 +443,8 @@ impl GlassApp for KeyboardApp {
         self.settle > 0.0
             || self.pointers.iter().any(|p| p.is_some())
             || self.trail_live
+            || (self.emoji_open && self.emoji.animating())
+            || self.emoji_open != self.board.emoji
             || self.bar_flash.iter().any(|f| *f > 0.0)
             || !self.mode.is_settled()
             || self.squash.iter().any(|s| !s.is_settled())

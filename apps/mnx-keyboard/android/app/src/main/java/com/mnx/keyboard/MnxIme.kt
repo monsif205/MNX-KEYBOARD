@@ -2,6 +2,13 @@ package com.mnx.keyboard
 
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import android.view.WindowManager
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -99,9 +106,52 @@ class MnxIme : InputMethodService(), SurfaceHolder.Callback, View.OnTouchListene
         }
     }
 
+    /** Android 12+ and the device allows blurring what is behind a window. */
+    fun blurSupported(): Boolean {
+        if (Build.VERSION.SDK_INT < 31) return false
+        return try {
+            getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true
+        } catch (e: Throwable) {
+            false
+        }
+    }
+
+    /** Turns the system blur behind the keyboard window on or off. */
+    fun applyBlur(on: Boolean) {
+        try {
+            val w = window?.window ?: return
+            if (on) w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            if (Build.VERSION.SDK_INT >= 31) w.setBackgroundBlurRadius(if (on) 80 else 0)
+        } catch (e: Throwable) {
+            android.util.Log.w("MnxIme", "blur failed", e)
+        }
+    }
+
     /** android.R.id.copy / paste / cut / selectAll on the field. */
     fun menu(id: Int) {
         main.post { currentInputConnection?.performContextMenuAction(id) }
+    }
+
+    /** Straight-alpha RGBA of [text] (an emoji) in a px x px square, drawn by the system font. */
+    fun emoji(text: String, px: Int): ByteArray {
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.textSize = px * 0.80f
+        paint.textAlign = Paint.Align.CENTER
+        val m = paint.fontMetrics
+        Canvas(bmp).drawText(text, px / 2f, px / 2f - (m.ascent + m.descent) / 2f, paint)
+        val ints = IntArray(px * px)
+        bmp.getPixels(ints, 0, px, 0, 0, px, px)
+        bmp.recycle()
+        val out = ByteArray(px * px * 4)
+        for (i in ints.indices) {
+            val c = ints[i]
+            out[i * 4] = (c shr 16).toByte()
+            out[i * 4 + 1] = (c shr 8).toByte()
+            out[i * 4 + 2] = c.toByte()
+            out[i * 4 + 3] = (c ushr 24).toByte()
+        }
+        return out
     }
 
     fun haptic(constant: Int) {
