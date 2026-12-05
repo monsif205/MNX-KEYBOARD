@@ -47,6 +47,9 @@ pub struct Board {
     repeat_count: u32,
     /// Letters typed since the last space or punctuation (shown in the bar above the keys).
     pub word: String,
+    /// The word typed before it (lower case), for next-word prediction.
+    pub prev_word: String,
+    pub pred: crate::predict::Predictor,
     /// Languages the globe key cycles through.
     pub langs: Vec<Lang>,
 }
@@ -66,6 +69,8 @@ impl Default for Board {
             repeat_at: None,
             repeat_count: 0,
             word: String::new(),
+            prev_word: String::new(),
+            pred: crate::predict::Predictor::new(),
             langs: vec![Lang::En, Lang::Ar],
         }
     }
@@ -84,6 +89,8 @@ impl Board {
         self.prev_char = None;
         self.repeat_at = None;
         self.word.clear();
+        self.prev_word.clear();
+        self.pred.save();
     }
 
     /// Clipboard / selection command from the bar.
@@ -93,13 +100,32 @@ impl Board {
         self.prev_char = None;
     }
 
-    /// The bar's word was tapped: accept it with a space.
-    pub fn accept_word(&mut self, out: &mut dyn Sink) {
+    /// A word ended (space, enter, punctuation): learn it and remember it as the previous word.
+    fn finish_word(&mut self) {
         if !self.word.is_empty() {
-            out.send(Action::Commit(" ".into()));
+            self.pred.learn(&self.prev_word, &self.word);
+            self.prev_word = self.word.to_lowercase();
             self.word.clear();
-            self.prev_char = Some(' ');
         }
+    }
+
+    /// A suggestion from the bar replaces the word being typed and adds a space.
+    pub fn accept(&mut self, suggestion: &str, out: &mut dyn Sink) {
+        let typed = self.word.chars().count();
+        for _ in 0..typed {
+            out.send(Action::Backspace);
+        }
+        let mut text = suggestion.to_string();
+        if self.word.chars().next().is_some_and(|c| c.is_uppercase()) {
+            let mut cs = text.chars();
+            if let Some(f) = cs.next() {
+                text = f.to_uppercase().chain(cs).collect();
+            }
+        }
+        out.send(Action::Commit(format!("{text} ")));
+        self.word = text;
+        self.finish_word();
+        self.prev_char = Some(' ');
     }
 
     /// An alternate character picked from the long-press popup.
@@ -161,7 +187,7 @@ impl Board {
                 }
             }
             Kind::Space => {
-                self.word.clear();
+                self.finish_word();
                 if self.clock - self.last_space < DOUBLE_SPACE && self.prev_char == Some(' ') && !self.lang.is_arabic() {
                     // ". " replaces the two spaces
                     out.send(Action::Backspace);
@@ -178,7 +204,8 @@ impl Board {
                 }
             }
             Kind::Enter => {
-                self.word.clear();
+                self.finish_word();
+                self.prev_word.clear();
                 out.send(Action::Enter);
                 self.prev_char = None;
                 if self.enter == Enter::NewLine && self.auto_caps && !self.lang.is_arabic() {
@@ -229,7 +256,7 @@ impl Board {
         if text.chars().all(|c| c.is_alphabetic() || ('\u{064B}'..='\u{0652}').contains(&c)) && self.layer == Layer::Letters {
             self.word.push_str(text);
         } else {
-            self.word.clear();
+            self.finish_word();
         }
         // symbols layers return to letters after a letter-like key, like iOS after a space
         if self.layer == Layer::Symbols && last == Some(' ') {

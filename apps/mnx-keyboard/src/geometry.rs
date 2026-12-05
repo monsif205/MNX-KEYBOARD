@@ -10,9 +10,9 @@ const STRIP: f32 = 40.0;
 const SIDE: f32 = 3.0;
 const BOTTOM: f32 = 8.0;
 const COL_GAP: f32 = 5.0;
-/// Arabic rows have 12 keys, so side margin and gap shrink to keep the letters large.
+/// Arabic rows have 11 keys; a slightly tighter margin and gap keep the keys wide.
 const AR_SIDE: f32 = 1.5;
-const AR_GAP: f32 = 3.2;
+const AR_GAP: f32 = 3.6;
 const ROW_GAP: f32 = 11.0;
 
 #[derive(Clone, Copy)]

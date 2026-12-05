@@ -58,6 +58,10 @@ pub struct KeyboardApp {
     trail: [(f32, f32, f32); TRAIL],
     trail_head: usize,
     trail_live: bool,
+    /// Suggestions shown in the bar (left, centre, right) and whether the bar shows them.
+    bar: [Option<String>; 3],
+    bar_words: bool,
+    pred_loaded: bool,
     /// Layer the springs were last laid out for (they reset when it changes).
     shape: (bool, Layer),
     /// Force dark / light instead of following the system (tools, tests).
@@ -79,6 +83,9 @@ impl KeyboardApp {
             trail: [(0.0, 0.0, 9.0); TRAIL],
             trail_head: 0,
             trail_live: false,
+            bar: [None, None, None],
+            bar_words: false,
+            pred_loaded: false,
             shape: (false, Layer::Letters),
             force_dark: None,
         }
@@ -168,29 +175,31 @@ impl KeyboardApp {
         input.platform.haptic(Haptic::Tap);
         self.bar_flash[cell] = 1.0;
         match cell {
-            0 => self.board.menu(Menu::Paste, self.sink.as_mut()),
-            1 => {
-                if self.board.word.is_empty() {
-                    self.board.menu(Menu::SelectAll, self.sink.as_mut());
-                } else {
-                    self.board.accept_word(self.sink.as_mut());
+            _ if self.bar_words => {
+                if let Some(s) = self.bar[cell].clone() {
+                    self.board.accept(&s, self.sink.as_mut());
                 }
             }
+            0 => self.board.menu(Menu::Paste, self.sink.as_mut()),
+            1 => self.board.menu(Menu::SelectAll, self.sink.as_mut()),
             _ => self.board.menu(Menu::Copy, self.sink.as_mut()),
         }
     }
 
-    /// The bar above the keys: Paste | typed word (or Select all) | Copy.
+    /// The bar above the keys: three word suggestions, or Paste | Select all | Copy when there are none.
     fn draw_bar(&mut self, scene: &mut SceneInput, pal: &Palette, w: f32, strip: f32, u: f32, dt: f32) {
         let ar = self.board.lang.is_arabic();
-        let word = &self.board.word;
-        let mid = if word.is_empty() {
-            if ar { "تحديد الكل".to_string() } else { "Select all".to_string() }
+        let sugg = if self.board.layer == crate::layout::Layer::Letters { self.board.pred.suggest(&self.board.prev_word, &self.board.word) } else { Vec::new() };
+        self.bar_words = !sugg.is_empty();
+        let labels: [String; 3] = if self.bar_words {
+            // best suggestion in the middle, like iOS
+            let g = |i: usize| sugg.get(i).cloned();
+            self.bar = [g(1), g(0), g(2)];
+            [0, 1, 2].map(|i| self.bar[i].clone().unwrap_or_default())
         } else {
-            let tail: String = word.chars().rev().take(16).collect::<Vec<_>>().into_iter().rev().collect();
-            format!("\u{201C}{tail}\u{201D}")
+            self.bar = [None, None, None];
+            [if ar { "لصق" } else { "Paste" }.to_string(), if ar { "تحديد الكل" } else { "Select all" }.to_string(), if ar { "نسخ" } else { "Copy" }.to_string()]
         };
-        let labels = [if ar { "لصق" } else { "Paste" }.to_string(), mid, if ar { "نسخ" } else { "Copy" }.to_string()];
         let cw = w / 3.0;
         let (y, h) = (3.0 * u, strip - 6.0 * u);
         for (i, text) in labels.iter().enumerate() {
@@ -200,9 +209,14 @@ impl KeyboardApp {
                 scene.list.solid(Rect::new(cell.x + 4.0 * u, cell.y + 2.0 * u, cell.w - 8.0 * u, cell.h - 4.0 * u), h * 0.3, [pal.text[0], pal.text[1], pal.text[2], 0.14 * f]);
             }
             self.bar_flash[i] = (f - dt * 4.0).max(0.0);
-            let dim = if i == 1 && !self.board.word.is_empty() { 1.0 } else { 0.9 };
+            let dim = if self.bar_words { if i == 1 { 1.0 } else { 0.85 } } else { 0.9 };
             let ink = [pal.text[0], pal.text[1], pal.text[2], pal.text[3] * dim];
-            scene.label(cell, TextStyle::new(15.0 * u, ink).align(Align::Center), text);
+            let mut px = 15.0 * u;
+            let wide = scene.text.measure(text, px);
+            if wide > cw * 0.9 {
+                px *= cw * 0.9 / wide;
+            }
+            scene.label(cell, TextStyle::new(px, ink).align(Align::Center), text);
             if i > 0 {
                 scene.list.solid(Rect::new(cw * i as f32 - 0.5, y + 6.0 * u, 1.0, h - 12.0 * u), 0.0, [pal.text[0], pal.text[1], pal.text[2], 0.16]);
             }
@@ -231,6 +245,12 @@ impl GlassApp for KeyboardApp {
     fn frame(&mut self, input: &FrameInput, scene: &mut SceneInput) {
         let (w, h) = (input.width as f32, input.height as f32);
         let dt = input.dt;
+        if !self.pred_loaded {
+            self.pred_loaded = true;
+            if let Some(d) = input.platform.data_dir() {
+                self.board.pred.load(d);
+            }
+        }
         let geo = Geo::new(w, h, self.board.lang, self.board.layer);
         let u = geo.u;
 

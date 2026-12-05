@@ -1,0 +1,13 @@
+0023 - Word prediction, 11-column Arabic, translucent keys
+
+- Arabic letters rows are now 11 keys wide (was 12): row1 ض..ج, row2 ش..ط, row3 د ذ ر ز لا ى ة و ظ.
+  ء ئ ؤ أ إ آ moved to the long-press popup (ا ي و ه). Keys are about 29u wide instead of 26.
+- predict.rs: no model. A built-in list of common words (most common first, English + Arabic),
+  a few built-in word pairs, and counts learned from the person's typing, saved to
+  learned.txt (max 1500 words + 1500 pairs, written every 12 words and when a field closes).
+  Cost: a few KB of RAM, a linear scan of ~600 words only while the keyboard is animating.
+  Learning is what makes it improve itself. It never leaves the phone.
+- Bar: 3 suggestions (best in the middle); with none, Paste | Select all | Copy.
+- Keys: letter tint was black 0.56 (opaque on an AMOLED backdrop); now white 0.11 / 0.20 so the
+  colour fields behind show through. A system keyboard cannot sample the app behind it (a
+  separate window), so the glass refracts the keyboard's own backdrop; blob strengths raised.
