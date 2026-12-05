@@ -1,0 +1,8 @@
+0021 - Fix: keyboard filled the whole screen (keys 5x too tall, icons stretched)
+Seen on the device (screenshot): the SurfaceView was ~1467 px high, the layout assumes 360 x 272 proportions.
+Cause: InputMethodService.setInputView re-adds the view returned by onCreateInputView with
+FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT), replacing the fixed height set in nativeView; a SurfaceView with
+WRAP_CONTENT takes all the space it is offered.
+Fix: nativeView now returns a FrameLayout whose only child is the SurfaceView with FrameLayout.LayoutParams(MATCH_PARENT,
+height). The root wraps its child, so the fixed height (0.756 x width in portrait, 0.52 x screen height in landscape) holds.
+A log line "keyboard view height" records the numbers. Verified by the host type-check only; the device shows the result.

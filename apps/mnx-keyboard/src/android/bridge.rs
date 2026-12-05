@@ -117,9 +117,13 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeView<'a>(mut env: EnvU
         let dm = env.call_method(&res, jni_str!("getDisplayMetrics"), jni_sig!("()Landroid/util/DisplayMetrics;"), &[])?.l()?;
         let (w, h) = (int_field(env, &dm, "widthPixels")?, int_field(env, &dm, "heightPixels")?);
         let height = if w > h { (h as f32 * 0.52) as jint } else { (w as f32 * 0.756) as jint };
-        // MATCH_PARENT wide, fixed height
-        let params = env.new_object(jni_str!("android/view/ViewGroup$LayoutParams"), jni_sig!("(II)V"), &[JValue::Int(-1), JValue::Int(height)])?;
-        env.call_method(&view, jni_str!("setLayoutParams"), jni_sig!("(Landroid/view/ViewGroup$LayoutParams;)V"), &[JValue::Object(&params)])?;
+        // The service re-adds the returned view with WRAP_CONTENT height, which turns a bare SurfaceView
+        // into a full-screen one. A FrameLayout root wraps its child, so the child's fixed height survives.
+        let root = env.new_object(jni_str!("android/widget/FrameLayout"), jni_sig!("(Landroid/content/Context;)V"), &[JValue::Object(&service)])?;
+        let params = env.new_object(jni_str!("android/widget/FrameLayout$LayoutParams"), jni_sig!("(II)V"), &[JValue::Int(-1), JValue::Int(height)])?;
+        env.call_method(&root, jni_str!("addView"), jni_sig!("(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V"), &[JValue::Object(&view), JValue::Object(&params)])?;
+        log::info!("keyboard view height {height}px (screen {w}x{h})");
+        let view = root;
         Ok(view)
     });
     outcome.resolve::<jni::errors::ThrowRuntimeExAndDefault>()
