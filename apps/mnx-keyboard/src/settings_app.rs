@@ -699,8 +699,8 @@ impl SettingsApp {
         self.bgseg.draw(&mut cx.scene.list, seg_s, u, &track, text);
         let r = Self::row(cx, pad, cw, y, 1, "Photo");
         let have = mnx_wall_exists(&self.host.data_dir());
-        cx.text(Rect::new(r.x, r.y, r.w - 200.0 * u, r.h), 14.0, dim, Align::Right, if have { "Saved" } else { "None" });
-        if Self::pill_at(cx, r, 100.0, 80.0, "Choose", false) {
+        cx.text(Rect::new(r.x, r.y, r.w - 250.0 * u, r.h), 14.0, dim, Align::Right, if have { "Saved" } else { "None" });
+        if Self::pill_at(cx, r, 100.0, 130.0, "Photo / video", false) {
             self.picking = Some(crate::wallpaper::stamp(&self.host.data_dir()));
             self.host.pick_wallpaper();
         }

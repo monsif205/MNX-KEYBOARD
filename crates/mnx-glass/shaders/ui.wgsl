@@ -245,18 +245,35 @@ fn icon_field(id: u32, p: vec2<f32>) -> f32 {
             return d - w;
         }
         case 10u: { // globe: ring, meridian, equator and two parallels
+            // ring, a meridian ellipse (proper distance estimate), equator and two parallels
+            let r = vec2<f32>(0.40, 0.82);
+            let k0 = length(p / r);
+            let k1 = length(p / (r * r));
             var d = abs(length(p) - 0.82);
-            d = min(d, abs(length(p / vec2<f32>(0.36, 0.82)) - 1.0) * 0.36);
+            d = min(d, abs(k0 * (k0 - 1.0) / max(k1, 1e-4)));
             d = min(d, sd_seg(p, vec2<f32>(-0.82, 0.0), vec2<f32>(0.82, 0.0)));
-            d = min(d, sd_seg(p, vec2<f32>(-0.7, -0.4), vec2<f32>(0.7, -0.4)));
-            d = min(d, sd_seg(p, vec2<f32>(-0.7, 0.4), vec2<f32>(0.7, 0.4)));
-            return d - w * 0.85;
+            d = min(d, sd_seg(p, vec2<f32>(-0.71, -0.41), vec2<f32>(0.71, -0.41)));
+            d = min(d, sd_seg(p, vec2<f32>(-0.71, 0.41), vec2<f32>(0.71, 0.41)));
+            return d - w * 0.7;
         }
         case 11u: { // shift active: filled arrow
             return sd_poly7(p, shift_arrow());
         }
         case 12u: { // caps lock: filled arrow over a bar
             return min(sd_poly7(p + vec2<f32>(0.0, 0.12), shift_arrow()), sd_seg(p, vec2<f32>(-0.4, 0.86), vec2<f32>(0.4, 0.86)) - w * 1.1);
+        }
+        case 13u: { // smile: ring, two eyes, a lower arc
+            let ring = abs(length(p) - 0.82);
+            let smile = max(abs(length(p - vec2<f32>(0.0, -0.08)) - 0.46), 0.1 - p.y);
+            let eyes = min(length(p - vec2<f32>(-0.3, -0.26)), length(p - vec2<f32>(0.3, -0.26))) - w * 0.5;
+            return min(min(ring, smile) - w * 0.7, eyes);
+        }
+        case 14u: { // clipboard: board, clip and two lines
+            var d = abs(sd_rrect(p - vec2<f32>(0.0, 0.12), vec2<f32>(0.58, 0.72), 0.14));
+            d = min(d, sd_seg(p, vec2<f32>(-0.24, -0.62), vec2<f32>(0.24, -0.62)));
+            d = min(d, sd_seg(p, vec2<f32>(-0.3, 0.1), vec2<f32>(0.3, 0.1)));
+            d = min(d, sd_seg(p, vec2<f32>(-0.3, 0.45), vec2<f32>(0.18, 0.45)));
+            return d - w * 0.75;
         }
         default: { // heart-ish dot
             return length(p) - 0.4;

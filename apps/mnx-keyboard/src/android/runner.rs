@@ -38,6 +38,9 @@ impl Hosted for SettingsApp {
     }
 }
 
+/// How long the keyboard stays hidden before its GPU resources are released.
+const HIDE_RELEASE: std::time::Duration = std::time::Duration::from_secs(4);
+
 pub enum Msg {
     /// A new drawing surface.
     Surface(NativeWindow),
@@ -91,12 +94,30 @@ pub fn run(rx: Receiver<Msg>, mut app: Box<dyn Hosted>, platform: Box<dyn Platfo
     let mut stats = Stats::default();
     let mut time = 0.0f32;
     let mut sleeping = true;
+    // The surface is kept while hidden so the GPU side can be rebuilt without Android's help.
+    let mut win: Option<NativeWindow> = None;
+    let mut hidden_since: Option<std::time::Instant> = None;
 
     loop {
         let block = live.is_none() || !visible || sleeping;
         let mut woke = false;
-        let first = if block { rx.recv().ok() } else { rx.try_recv().ok() };
-        if block && first.is_none() {
+        // hidden for a while: give the GPU memory back (about the size of the whole renderer)
+        if !visible && live.is_some() && hidden_since.is_some_and(|t| t.elapsed() >= HIDE_RELEASE) {
+            live = None;
+            hidden_since = None;
+        }
+        let first = if block && !visible && live.is_some() {
+            match rx.recv_timeout(HIDE_RELEASE) {
+                Ok(m) => Some(m),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
+                Err(_) => return,
+            }
+        } else if block {
+            rx.recv().ok()
+        } else {
+            rx.try_recv().ok()
+        };
+        if block && first.is_none() && live.is_none() {
             return;
         }
         for msg in first.into_iter().chain(std::iter::from_fn(|| rx.try_recv().ok())) {
@@ -104,6 +125,7 @@ pub fn run(rx: Receiver<Msg>, mut app: Box<dyn Hosted>, platform: Box<dyn Platfo
             match msg {
                 Msg::Surface(w) => {
                     live = None;
+                    win = Some(w.clone());
                     match Live::new(AndroidWindow::new(w), cfg) {
                         Ok(l) => {
                             stats.gpu_name = l.gpu.core.name.clone();
@@ -114,10 +136,26 @@ pub fn run(rx: Receiver<Msg>, mut app: Box<dyn Hosted>, platform: Box<dyn Platfo
                 }
                 Msg::SurfaceGone(ack) => {
                     live = None;
+                    win = None;
                     let _ = ack.send(());
                 }
                 Msg::Touch(t) => touches.push(t),
-                Msg::Visible(v) => visible = v,
+                Msg::Visible(v) => {
+                    visible = v;
+                    hidden_since = if v { None } else { Some(std::time::Instant::now()) };
+                    if v && live.is_none() {
+                        if let Some(w) = win.clone() {
+                            match Live::new(AndroidWindow::new(w), cfg) {
+                                Ok(l) => {
+                                    stats.gpu_name = l.gpu.core.name.clone();
+                                    live = Some(l);
+                                    sleeping = false;
+                                }
+                                Err(e) => log::error!("gpu init: {e}"),
+                            }
+                        }
+                    }
+                }
                 Msg::Start { enter, caps, numeric } => app.start(enter, caps, numeric),
                 Msg::Resume => app.resume(),
                 Msg::Back(ack) => {

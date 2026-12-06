@@ -58,8 +58,11 @@ pub struct KeyboardApp {
     wall_atlas: u64,
     wall_check: f32,
     wall_on: bool,
+    wall_meta: Option<crate::wallpaper::Meta>,
+    wall_shown: u32,
+    wall_time: f32,
     /// Suggestions for the current (previous word, word): worked out once, not every frame.
-    sugg_key: (String, String, bool),
+    sugg_key: (String, String, bool, bool),
     sugg: Vec<String>,
     settle: f32,
     /// Flash of the three bar cells after a tap (1 → 0).
@@ -71,6 +74,10 @@ pub struct KeyboardApp {
     /// Suggestions shown in the bar (left, centre, right) and whether the bar shows them.
     bar: [Option<String>; 3],
     bar_words: bool,
+    /// Width of the clipboard button at the left edge of the bar.
+    bar_side: f32,
+    /// The bar shows Paste / Select all / Copy instead of words.
+    tools: bool,
     pred_loaded: bool,
     emoji: EmojiPanel,
     emoji_open: bool,
@@ -94,7 +101,10 @@ impl KeyboardApp {
             wall_atlas: 0,
             wall_check: 0.0,
             wall_on: false,
-            sugg_key: (String::new(), String::new(), false),
+            wall_meta: None,
+            wall_shown: 0,
+            wall_time: 0.0,
+            sugg_key: (String::new(), String::new(), false, false),
             sugg: Vec::new(),
             settle: SETTLE,
             bar_flash: [0.0; 3],
@@ -103,6 +113,8 @@ impl KeyboardApp {
             trail_live: false,
             bar: [None, None, None],
             bar_words: false,
+            bar_side: 0.0,
+            tools: false,
             pred_loaded: false,
             emoji: EmojiPanel::default(),
             emoji_open: false,
@@ -191,11 +203,17 @@ impl KeyboardApp {
 
     /// A tap on the bar above the keys: left, middle or right cell.
     fn strip_tap(&mut self, x: f32, w: f32, input: &FrameInput) {
-        let cell = ((x / w) * 3.0).floor().clamp(0.0, 2.0) as usize;
+        let side = self.bar_side;
         input.platform.haptic(Haptic::Tap);
+        if x < side {
+            self.tools = !self.tools;
+            self.bar_flash[0] = 0.0;
+            return;
+        }
+        let cell = (((x - side) / (w - side)) * 3.0).floor().clamp(0.0, 2.0) as usize;
         self.bar_flash[cell] = 1.0;
         match cell {
-            _ if self.bar_words => {
+            _ if self.bar_words && !self.tools => {
                 if let Some(s) = self.bar[cell].clone() {
                     self.board.accept(&s, self.sink.as_mut());
                 }
@@ -204,20 +222,22 @@ impl KeyboardApp {
             1 => self.board.menu(Menu::SelectAll, self.sink.as_mut()),
             _ => self.board.menu(Menu::Copy, self.sink.as_mut()),
         }
+        self.tools = false;
     }
 
     /// The bar above the keys: three word suggestions, or Paste | Select all | Copy when there are none.
     fn draw_bar(&mut self, scene: &mut SceneInput, pal: &Palette, w: f32, strip: f32, u: f32, dt: f32) {
         let ar = self.board.lang.is_arabic();
         let letters = self.board.layer == crate::layout::Layer::Letters;
-        let key = (self.board.prev_word.clone(), self.board.word.clone(), letters);
+        let key = (self.board.prev_word.clone(), self.board.word.clone(), letters, ar);
         if key != self.sugg_key {
-            self.sugg = if letters { self.board.pred.suggest(&key.0, &key.1) } else { Vec::new() };
+            self.sugg = if letters { self.board.pred.suggest(&key.0, &key.1, ar) } else { Vec::new() };
             self.sugg_key = key;
         }
         let sugg = self.sugg.clone();
         self.bar_words = !sugg.is_empty();
-        let labels: [String; 3] = if self.bar_words {
+        let show_words = self.bar_words && !self.tools;
+        let labels: [String; 3] = if show_words {
             // best suggestion in the middle, like iOS
             let g = |i: usize| sugg.get(i).cloned();
             self.bar = [g(1), g(0), g(2)];
@@ -226,16 +246,21 @@ impl KeyboardApp {
             self.bar = [None, None, None];
             [if ar { "لصق" } else { "Paste" }.to_string(), if ar { "تحديد الكل" } else { "Select all" }.to_string(), if ar { "نسخ" } else { "Copy" }.to_string()]
         };
-        let cw = w / 3.0;
+        let side = strip;
+        self.bar_side = side;
+        let cw = (w - side) / 3.0;
         let (y, h) = (3.0 * u, strip - 6.0 * u);
+        let on = if self.tools { pal.accent } else { pal.text };
+        let s = h * 0.5;
+        scene.list.icon(Rect::new((side - s) * 0.5, y + (h - s) * 0.5, s, s), Icon::Clipboard, [on[0], on[1], on[2], 0.85]);
         for (i, text) in labels.iter().enumerate() {
-            let cell = Rect::new(cw * i as f32, y, cw, h);
+            let cell = Rect::new(side + cw * i as f32, y, cw, h);
             let f = self.bar_flash[i];
             if f > 0.0 {
                 scene.list.solid(Rect::new(cell.x + 4.0 * u, cell.y + 2.0 * u, cell.w - 8.0 * u, cell.h - 4.0 * u), h * 0.3, [pal.text[0], pal.text[1], pal.text[2], 0.14 * f]);
             }
             self.bar_flash[i] = (f - dt * 4.0).max(0.0);
-            let dim = if self.bar_words { if i == 1 { 1.0 } else { 0.85 } } else { 0.9 };
+            let dim = if show_words { if i == 1 { 1.0 } else { 0.85 } } else { 0.9 };
             let ink = [pal.text[0], pal.text[1], pal.text[2], pal.text[3] * dim];
             let mut px = 15.0 * u;
             let wide = scene.text.measure(text, px);
@@ -244,7 +269,7 @@ impl KeyboardApp {
             }
             scene.label(cell, TextStyle::new(px, ink).align(Align::Center), text);
             if i > 0 {
-                scene.list.solid(Rect::new(cw * i as f32 - 0.5, y + 6.0 * u, 1.0, h - 12.0 * u), 0.0, [pal.text[0], pal.text[1], pal.text[2], 0.16]);
+                scene.list.solid(Rect::new(side + cw * i as f32 - 0.5, y + 6.0 * u, 1.0, h - 12.0 * u), 0.0, [pal.text[0], pal.text[1], pal.text[2], 0.16]);
             }
         }
     }
@@ -263,36 +288,47 @@ fn icon_for(kind: Kind, shift: Shift) -> Option<Icon> {
         }),
         Kind::Backspace => Some(Icon::Backspace),
         Kind::Globe => Some(Icon::Globe),
+        Kind::Emoji => Some(Icon::Smile),
         _ => None,
     }
 }
 
 impl KeyboardApp {
-    /// Keeps the keyboard photo in the atlas: checks the file about once a second, uploads it
-    /// when it changed (or the atlas was rebuilt) and says whether it can be drawn.
+    /// Keeps the keyboard photo or video in the atlas: checks the file about once a second,
+    /// uploads a picture once, and a video frame by frame as time passes. Says whether it can be drawn.
     fn wall_update(&mut self, input: &FrameInput, scene: &mut SceneInput, dt: f32, want: bool) {
         if !want {
             self.wall_on = false;
+            self.wall_meta = None;
             return;
         }
         self.wall_check -= dt;
         let fresh = scene.atlas.id != self.wall_atlas;
-        if self.wall_check > 0.0 && !fresh {
-            return;
-        }
-        self.wall_check = 1.0;
         let Some(dir) = input.platform.data_dir() else { return };
-        let stamp = crate::wallpaper::stamp(&dir);
-        if stamp == 0 {
-            self.wall_on = false;
-            self.wall_stamp = 0;
-            return;
-        }
-        if stamp != self.wall_stamp || fresh {
-            if let Some(px) = crate::wallpaper::load(&dir) {
-                let b = scene.atlas.band();
-                scene.atlas.queue(0, b, crate::wallpaper::W, crate::wallpaper::H, px);
+        if self.wall_check <= 0.0 || fresh {
+            self.wall_check = 1.0;
+            let stamp = crate::wallpaper::stamp(&dir);
+            if stamp == 0 {
+                self.wall_on = false;
+                self.wall_stamp = 0;
+                self.wall_meta = None;
+                return;
+            }
+            if stamp != self.wall_stamp || fresh {
+                self.wall_meta = crate::wallpaper::meta(&dir);
                 self.wall_stamp = stamp;
+                self.wall_shown = u32::MAX;
+                self.wall_time = 0.0;
+            }
+        }
+        let Some(m) = self.wall_meta else { return };
+        self.wall_time += dt;
+        let index = (self.wall_time * m.fps as f32) as u32 % m.frames;
+        if index != self.wall_shown || fresh {
+            if let Some(px) = crate::wallpaper::frame(&dir, &m, index) {
+                let b = scene.atlas.band();
+                scene.atlas.queue(0, b, m.w, m.h, px);
+                self.wall_shown = index;
                 self.wall_atlas = scene.atlas.id;
                 self.wall_on = true;
             }
@@ -392,11 +428,11 @@ impl GlassApp for KeyboardApp {
         scene.uniforms.time[3] = if see { 1.0 } else { 0.0 };
         scene.uniforms.begin_group(0.0);
 
-        if self.wall_on {
-            let (fw, fh) = crate::wallpaper::cover(w, h);
+        if let (true, Some(m)) = (self.wall_on, self.wall_meta) {
+            let (fw, fh) = crate::wallpaper::cover(&m, w, h);
             let (u0, v0) = ((1.0 - fw) * 0.5, (1.0 - fh) * 0.5);
             let b = scene.atlas.band();
-            let uv = scene.atlas.uv(0, b, crate::wallpaper::W, crate::wallpaper::H);
+            let uv = scene.atlas.uv(0, b, m.w, m.h);
             let (uw, uh) = (uv[2] - uv[0], uv[3] - uv[1]);
             let uv = [uv[0] + uw * u0, uv[1] + uh * v0, uv[0] + uw * (u0 + fw), uv[1] + uh * (v0 + fh)];
             let k = 1.0 - set.wall_dim as f32 / 100.0 * 0.9;
@@ -427,11 +463,6 @@ impl GlassApp for KeyboardApp {
             if let Some(icon) = icon_for(slot.kind, self.board.shift) {
                 let s = r.h * 0.46;
                 scene.list.icon(Rect::new(r.x + (r.w - s) * 0.5, r.y + (r.h - s) * 0.5, s, s), icon, ink);
-                continue;
-            }
-            if slot.kind == Kind::Emoji {
-                let s = r.h * 0.5;
-                self.emoji.draw_one(scene, input.platform, "🙂", Rect::new(r.x + (r.w - s) * 0.5, r.y + (r.h - s) * 0.5, s, s), 40);
                 continue;
             }
             let label = self.board.label(slot.kind);
@@ -513,6 +544,7 @@ impl GlassApp for KeyboardApp {
 
     fn animating(&self) -> bool {
         self.settle > 0.0
+            || (self.wall_on && self.wall_meta.is_some_and(|m| m.frames > 1))
             || self.pointers.iter().any(|p| p.is_some())
             || self.trail_live
             || (self.emoji_open && self.emoji.animating())

@@ -152,7 +152,7 @@ class MnxApp : Activity(), SurfaceHolder.Callback, View.OnTouchListener {
     fun pickWallpaper() {
         runOnUiThread {
             try {
-                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
                 startActivityForResult(i, 77)
             } catch (e: Throwable) {
                 Toast.makeText(this, "No picture picker found", Toast.LENGTH_SHORT).show()
@@ -167,6 +167,11 @@ class MnxApp : Activity(), SurfaceHolder.Callback, View.OnTouchListener {
         if (code != 77 || result != RESULT_OK || uri == null) return
         Thread {
             try {
+                val type = contentResolver.getType(uri) ?: ""
+                if (type.startsWith("video/")) {
+                    saveVideo(uri)
+                    return@Thread
+                }
                 val w = 512
                 val h = 398
                 val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -199,6 +204,55 @@ class MnxApp : Activity(), SurfaceHolder.Callback, View.OnTouchListener {
                 runOnUiThread { Toast.makeText(this, "Could not use that picture", Toast.LENGTH_SHORT).show() }
             }
         }.start()
+    }
+
+    /** A short video becomes a looping strip of small frames (about 3 seconds, 10 per second). */
+    private fun saveVideo(uri: android.net.Uri) {
+        val w = 256
+        val h = 200
+        val count = 30
+        val fps = 10
+        val r = android.media.MediaMetadataRetriever()
+        try {
+            r.setDataSource(this, uri)
+            val ms = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val span = minOf(ms * 1000, 3_000_000L)
+            val tmp = java.io.File(filesDir, "wallpaper.tmp")
+            java.io.DataOutputStream(java.io.BufferedOutputStream(tmp.outputStream())).use { out ->
+                out.write("MNXV".toByteArray())
+                for (v in intArrayOf(w, h, count, fps)) {
+                    out.write(v and 0xff)
+                    out.write((v shr 8) and 0xff)
+                }
+                val px = IntArray(w * h)
+                val bytes = ByteArray(w * h * 4)
+                for (n in 0 until count) {
+                    val at = if (span > 0) span * n / count else 0L
+                    val src = r.getFrameAtTime(at, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: throw IllegalStateException("frame")
+                    val want = w.toFloat() / h
+                    val have = src.width.toFloat() / src.height
+                    val cw = if (have > want) (src.height * want).toInt() else src.width
+                    val ch = if (have > want) src.height else (src.width / want).toInt()
+                    val crop = android.graphics.Bitmap.createBitmap(src, (src.width - cw) / 2, (src.height - ch) / 2, cw, ch)
+                    val bmp = android.graphics.Bitmap.createScaledBitmap(crop, w, h, true)
+                    bmp.getPixels(px, 0, w, 0, 0, w, h)
+                    for (i in px.indices) {
+                        val c = px[i]
+                        bytes[i * 4] = (c shr 16).toByte()
+                        bytes[i * 4 + 1] = (c shr 8).toByte()
+                        bytes[i * 4 + 2] = c.toByte()
+                        bytes[i * 4 + 3] = -1
+                    }
+                    out.write(bytes)
+                }
+            }
+            tmp.renameTo(java.io.File(filesDir, "wallpaper.rgba"))
+            runOnUiThread { Toast.makeText(this, "Keyboard video saved", Toast.LENGTH_SHORT).show() }
+        } catch (e: Throwable) {
+            runOnUiThread { Toast.makeText(this, "Could not use that video", Toast.LENGTH_SHORT).show() }
+        } finally {
+            r.release()
+        }
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {}

@@ -1,0 +1,26 @@
+0028 - Memory release, Arabic layout, icons, bar, predictor, video
+
+Why: device showed the keyboard at 82 MB; Shift in Arabic does nothing useful; globe and
+emoji key looked poor; the bar was empty or showed only clipboard words; predictor was weak.
+
+Written
+1. android/runner.rs: after 4 s hidden the whole GPU side (Vulkan device, swapchain, atlas, blur
+   targets) is dropped; the NativeWindow is kept and the GPU side is rebuilt when the keyboard
+   shows again. surfaceDestroyed still frees the window first. Expected: most of the 30+ MB that
+   Vulkan drivers hold go away while the keyboard is hidden. Not measured on the device yet.
+2. layout.rs: Arabic row 3 has no Shift; the key is the hamza (ء), long press gives the vowel
+   marks. Other shifted Arabic values are now unreachable on purpose.
+3. ui.wgsl / icon.rs: new globe (proper ellipse distance, thinner line), Smile (key for emoji,
+   replaces the yellow emoji picture), Clipboard icon.
+4. app.rs bar: always three words (never empty: next word, habits, starters in the right script).
+   Clipboard icon at the left edge swaps the bar to Paste / Select all / Copy; one tap on an
+   action goes back to words.
+5. predict.rs: one score per candidate = word rank (Zipf), learned habit, prefix or one-typo match
+   (neighbour keys cost less), word-pair bonus; only words of the script being typed; capital
+   kept; 5 tests. No autocorrect and no swipe typing on purpose (CPU/RAM on the A06).
+6. wallpaper.rs + Kotlin: photo or short video. A video becomes 30 frames of 256x200 (3 s loop,
+   10 fps) in filesDir/wallpaper.rgba with header MNXV; Rust reads one frame at a time and
+   uploads it to the atlas, so a video costs one picture of memory. Frames are drawn into the
+   scene behind the glass, so the glass bends and blurs the moving picture in real time.
+   Costs: the keyboard redraws continuously while a video is shown (battery).
+Unverified on the device: memory number after hide, video extraction (Kotlin, built by CI only).

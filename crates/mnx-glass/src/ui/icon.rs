@@ -17,4 +17,6 @@ pub enum Icon {
     Globe = 10,
     ShiftOn = 11,
     CapsLock = 12,
+    Smile = 13,
+    Clipboard = 14,
 }

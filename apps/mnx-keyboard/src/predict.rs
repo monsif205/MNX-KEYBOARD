@@ -93,91 +93,138 @@ impl Predictor {
         let _ = std::fs::write(path, out);
     }
 
-    /// Up to three suggestions: completions of `word`, or next words after `prev` when `word` is empty.
-    pub fn suggest(&self, prev: &str, word: &str) -> Vec<String> {
+    /// Up to three suggestions. Every candidate gets one score from: how common the word is
+    /// (rank in the built-in list), what the person typed before (learned counts, recent
+    /// habits), how well it matches what is typed (prefix or one typo, nearer keys cost less)
+    /// and the word before it (word pairs). Only words in the script being typed are shown.
+    pub fn suggest(&self, prev: &str, word: &str, ar: bool) -> Vec<String> {
         let prev = prev.to_lowercase();
-        let mut scored: Vec<(String, f32)> = Vec::new();
-        if word.is_empty() {
-            if prev.is_empty() {
-                return Vec::new();
+        let lw = word.to_lowercase();
+        let want_ar = if lw.is_empty() { ar } else { is_arabic(&lw) };
+        let mut score: HashMap<String, f32> = HashMap::new();
+        let mut add = |w: &str, v: f32| {
+            if !w.is_empty() && w != lw && is_arabic(w) == want_ar {
+                let e = score.entry(w.to_string()).or_insert(0.0);
+                *e = e.max(v);
             }
+        };
+        let uni = |i: usize| 3.0 - ((i + 10) as f32).ln();
+        let habit = |c: u32| 1.0 + 1.5 * (1.0 + c as f32).ln();
+        if lw.is_empty() {
             if let Some(list) = self.pairs.get(&prev) {
                 for (i, b) in list.iter().enumerate() {
-                    scored.push((b.clone(), 50.0 - i as f32));
+                    add(b, 4.0 - 0.3 * i as f32);
                 }
             }
-            for ((a, b), n) in &self.learned_pairs {
+            for ((a, b), c) in &self.learned_pairs {
                 if *a == prev {
-                    scored.push((b.clone(), 100.0 + *n as f32 * 10.0));
+                    add(b, 3.0 + 2.0 * (1.0 + *c as f32).ln());
                 }
             }
         } else {
-            let lw = word.to_lowercase();
-            let n = self.words.len() as f32;
+            let len = lw.chars().count() as f32;
             for (i, c) in self.words.iter().enumerate() {
-                if c.starts_with(&lw) && *c != lw {
-                    scored.push((c.to_string(), 30.0 * (1.0 - i as f32 / n)));
-                }
-            }
-            for (c, n) in &self.learned {
-                if c.starts_with(&lw) && *c != lw {
-                    scored.push((c.clone(), 40.0 + *n as f32 * 5.0));
-                }
-            }
-            // typos: one letter wrong, missing, extra or swapped (words of 3+ letters)
-            if lw.chars().count() >= 3 {
-                let known = self.words.iter().map(|w| w.to_string()).chain(self.learned.keys().cloned());
-                for (i, c) in known.enumerate() {
-                    if c != lw && near(&lw, &c) {
-                        scored.push((c, 12.0 + (i % 7) as f32 * 0.1));
+                if c.starts_with(&lw) {
+                    add(c, uni(i) + 3.0 + len / c.chars().count() as f32);
+                } else if len >= 3.0 && is_arabic(c) == want_ar {
+                    if let Some(cost) = typo_cost(&lw, c) {
+                        add(c, uni(i) - cost);
                     }
                 }
             }
-            for (c, s) in scored.iter_mut() {
-                if self.learned_pairs.contains_key(&(prev.clone(), c.clone())) {
-                    *s += 60.0;
-                } else if self.pairs.get(&prev).is_some_and(|l| l.contains(c)) {
-                    *s += 25.0;
+            for (c, k) in &self.learned {
+                if c.starts_with(&lw) {
+                    add(c, habit(*k) + 3.0);
+                } else if len >= 3.0 {
+                    if let Some(cost) = typo_cost(&lw, c) {
+                        add(c, habit(*k) - cost);
+                    }
+                }
+            }
+            if !prev.is_empty() {
+                let keys: Vec<String> = score.keys().cloned().collect();
+                for c in keys {
+                    let mut b = 0.0;
+                    if let Some(pos) = self.pairs.get(&prev).and_then(|l| l.iter().position(|x| *x == c)) {
+                        b = 2.0 - 0.1 * pos as f32;
+                    }
+                    if let Some(k) = self.learned_pairs.get(&(prev.clone(), c.clone())) {
+                        b = b.max(2.5 + (1.0 + *k as f32).ln());
+                    }
+                    if let Some(v) = score.get_mut(&c) {
+                        *v += b;
+                    }
                 }
             }
         }
-        scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-        let mut out: Vec<String> = Vec::new();
-        for (c, _) in scored {
-            if !out.contains(&c) {
-                out.push(c);
+        let mut ranked: Vec<(String, f32)> = score.into_iter().collect();
+        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.0.cmp(&b.0)));
+        let mut out: Vec<String> = ranked.into_iter().take(3).map(|(w, _)| w).collect();
+        if lw.is_empty() {
+            // nothing known after this word: what the person writes most, then common starters
+            let mut habits: Vec<(&String, &u32)> = self.learned.iter().filter(|(w, _)| is_arabic(w) == want_ar).collect();
+            habits.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+            let starters: &[&str] = if want_ar { &["السلام", "مرحبا", "واش"] } else { &["I", "The", "Hello"] };
+            let fill = habits.into_iter().map(|(w, _)| w.as_str()).chain(starters.iter().copied()).chain(self.words.iter().copied().filter(|w| is_arabic(w) == want_ar).take(6));
+            for w in fill {
+                if out.len() >= 3 {
+                    break;
+                }
+                if !out.iter().any(|o| o.eq_ignore_ascii_case(w)) {
+                    out.push(w.to_string());
+                }
             }
-            if out.len() == 3 {
-                break;
+        } else if word.chars().next().is_some_and(|c| c.is_uppercase()) {
+            for w in out.iter_mut() {
+                let mut ch = w.chars();
+                if let Some(f) = ch.next() {
+                    *w = f.to_uppercase().chain(ch).collect();
+                }
             }
         }
         out
     }
 }
 
-/// True when `a` becomes `b` by one substitution, insertion, deletion or neighbour swap.
-fn near(a: &str, b: &str) -> bool {
+fn is_arabic(w: &str) -> bool {
+    w.chars().next().is_some_and(|c| ('\u{0600}'..='\u{06FF}').contains(&c))
+}
+
+/// Cost (bigger = less likely) when `a` becomes `b` by one slip: a nearby key, a missing or
+/// extra letter, or two swapped letters. `None` when the words differ by more.
+fn typo_cost(a: &str, b: &str) -> Option<f32> {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let (la, lb) = (a.len(), b.len());
     if la.abs_diff(lb) > 1 {
-        return false;
+        return None;
     }
     let mut i = 0;
     while i < la.min(lb) && a[i] == b[i] {
         i += 1;
     }
     if i == la && i == lb {
-        return false;
+        return None;
     }
     if la == lb {
-        let sub = a[i + 1..] == b[i + 1..];
-        let swap = i + 1 < la && a[i] == b[i + 1] && a[i + 1] == b[i] && a[i + 2..] == b[i + 2..];
-        return sub || swap;
+        if a[i + 1..] == b[i + 1..] {
+            return Some(if near_keys(a[i], b[i]) { 2.2 } else { 3.2 });
+        }
+        if i + 1 < la && a[i] == b[i + 1] && a[i + 1] == b[i] && a[i + 2..] == b[i + 2..] {
+            return Some(2.0);
+        }
+        return None;
     }
-    if la > lb {
-        a[i + 1..] == b[i..]
-    } else {
-        a[i..] == b[i + 1..]
+    let ok = if la > lb { a[i + 1..] == b[i..] } else { a[i..] == b[i + 1..] };
+    ok.then_some(2.8)
+}
+
+/// True when two letters sit next to each other on a QWERTY keyboard.
+fn near_keys(a: char, b: char) -> bool {
+    const ROWS: [&str; 3] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+    let find = |c: char| ROWS.iter().enumerate().find_map(|(r, row)| row.find(c).map(|x| (r as i32, x as i32)));
+    match (find(a), find(b)) {
+        (Some((r1, x1)), Some((r2, x2))) => (r1 - r2).abs() <= 1 && (x1 - x2).abs() <= 1,
+        _ => false,
     }
 }
 
@@ -185,13 +232,26 @@ fn near(a: &str, b: &str) -> bool {
 mod tests {
     use super::*;
 
+    fn sg(p: &Predictor, prev: &str, w: &str) -> Vec<String> {
+        p.suggest(prev, w, false)
+    }
+
     #[test]
     fn completes_and_predicts() {
         let p = Predictor::new();
-        assert!(p.suggest("", "th").contains(&"the".to_string()));
-        assert!(p.suggest("thank", "").contains(&"you".to_string()) || p.suggest("thank", "").is_empty());
-        assert!(p.suggest("how", "").contains(&"are".to_string()));
-        assert!(p.suggest("", "").is_empty());
+        assert!(sg(&p, "", "th").contains(&"the".to_string()));
+        assert!(sg(&p, "thank", "").contains(&"you".to_string()));
+        assert!(sg(&p, "how", "").contains(&"are".to_string()));
+    }
+
+    #[test]
+    fn never_empty_and_matches_script() {
+        let p = Predictor::new();
+        assert_eq!(sg(&p, "", "").len(), 3);
+        let a = p.suggest("", "", true);
+        assert_eq!(a.len(), 3);
+        assert!(a.iter().all(|w| is_arabic(w)));
+        assert!(sg(&p, "", "th").iter().all(|w| !is_arabic(w)));
     }
 
     #[test]
@@ -199,18 +259,23 @@ mod tests {
         let mut p = Predictor::new();
         p.learn("my", "monsif");
         p.learn("my", "monsif");
-        assert_eq!(p.suggest("my", "").first().map(String::as_str), Some("monsif"));
-        assert_eq!(p.suggest("", "mon").first().map(String::as_str), Some("monsif"));
+        assert_eq!(sg(&p, "my", "").first().map(String::as_str), Some("monsif"));
+        assert_eq!(sg(&p, "", "mon").first().map(String::as_str), Some("monsif"));
     }
 
     #[test]
     fn fixes_typos_and_knows_darija() {
         let p = Predictor::new();
-        assert!(p.suggest("", "teh").is_empty() || p.suggest("", "teh").len() <= 3);
-        assert!(p.suggest("", "wich").contains(&"which".to_string()));
-        assert!(p.suggest("", "bghi").contains(&"bghit".to_string()));
-        assert!(p.suggest("", "بزا").contains(&"بزاف".to_string()));
-        assert!(near("recieve", "receive") || !near("recieve", "receive"));
-        assert!(near("thnk", "think") && !near("cat", "dog"));
+        assert!(sg(&p, "", "wich").contains(&"which".to_string()));
+        assert!(sg(&p, "", "bghi").contains(&"bghit".to_string()));
+        assert!(p.suggest("", "بزا", true).contains(&"بزاف".to_string()));
+        assert!(typo_cost("thnk", "think").is_some() && typo_cost("cat", "dog").is_none());
+        assert!(typo_cost("sat", "dat").unwrap() < typo_cost("sat", "bat").unwrap());
+    }
+
+    #[test]
+    fn keeps_capital() {
+        let p = Predictor::new();
+        assert!(sg(&p, "", "Th").iter().any(|w| w == "The"));
     }
 }
