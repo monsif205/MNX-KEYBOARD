@@ -28,6 +28,10 @@ pub struct Settings {
     /// Glass look, 0..=100: how frosted, how much it bends light, how shiny.
     /// Let the backdrop of the app drift (costs GPU time while the app is open).
     pub motion: bool,
+    /// Keyboard background: 0 black (AMOLED), 1 aurora colours, 2 the chosen photo.
+    pub bg: u8,
+    /// How much the photo is darkened, 0..=100.
+    pub wall_dim: u8,
     pub frost: u8,
     pub bend: u8,
     pub shine: u8,
@@ -35,7 +39,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, frost: 90, bend: 50, shine: 50 }
+        Self { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, wall_dim: 30, frost: 90, bend: 50, shine: 50 }
     }
 }
 
@@ -44,7 +48,7 @@ struct State {
     value: Settings,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { dir: None, value: Settings { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, frost: 90, bend: 50, shine: 50 } });
+static STATE: Mutex<State> = Mutex::new(State { dir: None, value: Settings { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, wall_dim: 30, frost: 90, bend: 50, shine: 50 } });
 
 fn parse(text: &str) -> Settings {
     let mut s = Settings::default();
@@ -64,6 +68,8 @@ fn parse(text: &str) -> Settings {
             "cache" => s.cache = on,
             "blur" => s.blur = on,
             "motion" => s.motion = on,
+            "bg" => s.bg = v.trim().parse().unwrap_or(0).min(2),
+            "wall_dim" => s.wall_dim = v.trim().parse().unwrap_or(30).min(100),
             "frost" => s.frost = v.trim().parse().unwrap_or(90).min(100),
             "bend" => s.bend = v.trim().parse().unwrap_or(50).min(100),
             "shine" => s.shine = v.trim().parse().unwrap_or(50).min(100),
@@ -79,7 +85,7 @@ fn render(s: &Settings) -> String {
         Theme::Dark => "dark",
         Theme::Light => "light",
     };
-    format!("theme={theme}\nhaptics={}\nlogs={}\ncache={}\nblur={}\nmotion={}\nfrost={}\nbend={}\nshine={}\n", s.haptics as u8, s.logs as u8, s.cache as u8, s.blur as u8, s.motion as u8, s.frost, s.bend, s.shine)
+    format!("theme={theme}\nhaptics={}\nlogs={}\ncache={}\nblur={}\nmotion={}\nbg={}\nwall_dim={}\nfrost={}\nbend={}\nshine={}\n", s.haptics as u8, s.logs as u8, s.cache as u8, s.blur as u8, s.motion as u8, s.bg, s.wall_dim, s.frost, s.bend, s.shine)
 }
 
 /// Loads the settings from `dir` (defaults when absent) and remembers the folder.
@@ -94,6 +100,10 @@ pub fn load(dir: &Path) -> Settings {
 
 /// True once the system window blur is working (set by the keyboard service at start).
 pub static SEE_THROUGH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Why see-through is on or off: 0 not known yet (the keyboard has not opened), 1 active,
+/// 2 switched off in the settings, 3 needs Android 12, 4 blocked by the phone.
+pub static SEE_REASON: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 pub fn see_through() -> bool {
     SEE_THROUGH.load(std::sync::atomic::Ordering::Relaxed)
@@ -120,7 +130,7 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let s = Settings { theme: Theme::Dark, haptics: false, logs: true, cache: false, blur: false, motion: false, frost: 70, bend: 20, shine: 90 };
+        let s = Settings { theme: Theme::Dark, haptics: false, logs: true, cache: false, blur: false, motion: false, bg: 2, wall_dim: 55, frost: 70, bend: 20, shine: 90 };
         assert_eq!(parse(&render(&s)), s);
     }
 

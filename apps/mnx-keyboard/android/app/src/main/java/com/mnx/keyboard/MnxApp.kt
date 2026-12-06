@@ -147,6 +147,59 @@ class MnxApp : Activity(), SurfaceHolder.Callback, View.OnTouchListener {
         }
     }
 
+    /** Called by Rust: lets the person choose a picture for the keyboard background. */
+    fun pickWallpaper() {
+        runOnUiThread {
+            try {
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+                startActivityForResult(i, 77)
+            } catch (e: Throwable) {
+                Toast.makeText(this, "No picture picker found", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /** Crops the picture to the keyboard shape, scales it to 512 x 398 and saves raw RGBA for Rust. */
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        super.onActivityResult(code, result, data)
+        val uri = data?.data
+        if (code != 77 || result != RESULT_OK || uri == null) return
+        Thread {
+            try {
+                val w = 512
+                val h = 398
+                val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+                var sample = 1
+                while (opts.outWidth / (sample * 2) >= w * 2 && opts.outHeight / (sample * 2) >= h * 2) sample *= 2
+                val real = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                val src = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, real) } ?: throw IllegalStateException("decode")
+                val want = w.toFloat() / h
+                val have = src.width.toFloat() / src.height
+                val cw = if (have > want) (src.height * want).toInt() else src.width
+                val ch = if (have > want) src.height else (src.width / want).toInt()
+                val crop = android.graphics.Bitmap.createBitmap(src, (src.width - cw) / 2, (src.height - ch) / 2, cw, ch)
+                val bmp = android.graphics.Bitmap.createScaledBitmap(crop, w, h, true)
+                val px = IntArray(w * h)
+                bmp.getPixels(px, 0, w, 0, 0, w, h)
+                val out = ByteArray(w * h * 4)
+                for (i in px.indices) {
+                    val c = px[i]
+                    out[i * 4] = (c shr 16).toByte()
+                    out[i * 4 + 1] = (c shr 8).toByte()
+                    out[i * 4 + 2] = c.toByte()
+                    out[i * 4 + 3] = -1
+                }
+                val tmp = java.io.File(filesDir, "wallpaper.tmp")
+                tmp.writeBytes(out)
+                tmp.renameTo(java.io.File(filesDir, "wallpaper.rgba"))
+                runOnUiThread { Toast.makeText(this, "Keyboard photo saved", Toast.LENGTH_SHORT).show() }
+            } catch (e: Throwable) {
+                runOnUiThread { Toast.makeText(this, "Could not use that picture", Toast.LENGTH_SHORT).show() }
+            }
+        }.start()
+    }
+
     override fun surfaceCreated(holder: SurfaceHolder) {}
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = nativeSurface(holder.surface)

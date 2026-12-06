@@ -143,7 +143,7 @@ fn main() {
         images: targets.iter().map(|t| t.image).collect(),
         views: targets.iter().map(|t| t.view).collect(),
     };
-    let mut renderer = GlassRenderer::with_config(core, &sc, mnx_glass::glass::GlassConfig { atlas_size: 1024, glyph_band: 1024, max_instances: 2048, ..mnx_glass::glass::GlassConfig::compact() }).expect("renderer");
+    let mut renderer = GlassRenderer::with_config(core, &sc, mnx_glass::glass::GlassConfig { atlas_size: 1024, glyph_band: 512, max_instances: 2048, ..mnx_glass::glass::GlassConfig::compact() }).expect("renderer");
 
     let pool_info = vk::CommandPoolCreateInfo::default()
         .queue_family_index(core.queue_family)

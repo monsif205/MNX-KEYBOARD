@@ -37,7 +37,7 @@ pub struct EmojiPanel {
     bs: Option<i32>,
     recents: Vec<String>,
     cache: HashMap<String, Option<Uv>>,
-    epoch: u32,
+    epoch: (u64, u32),
     loaded: bool,
     path: Option<PathBuf>,
 }
@@ -88,8 +88,9 @@ impl EmojiPanel {
 
     /// Atlas rectangle of the picture of `text`, made on first use.
     fn uv(&mut self, scene: &mut SceneInput, platform: &dyn Platform, text: &str, px: u32) -> Option<Uv> {
-        if self.epoch != scene.atlas.epoch {
-            self.epoch = scene.atlas.epoch;
+        // pictures stay valid only for the atlas that holds them and until its glyph band restarts
+        if self.epoch != (scene.atlas.id, scene.atlas.epoch) {
+            self.epoch = (scene.atlas.id, scene.atlas.epoch);
             self.cache.clear();
         }
         if let Some(u) = self.cache.get(text) {

@@ -1,0 +1,27 @@
+0026 - Backgrounds, Apple-like glass, predictor, motion
+
+Why
+The first device test showed: window blur not visible, grey bevelled keys that looked old,
+a cyan-green backdrop instead of AMOLED black, and flat animation.
+
+What was written
+1. settings.rs: new keys bg (0 black, 1 aurora, 2 photo), wall_dim; SEE_REASON says why see-through
+   is on or off (1 on, 2 off in settings, 3 Android < 12, 4 blocked by the phone).
+2. wallpaper.rs: the keyboard photo is raw RGBA 512x398 in filesDir/wallpaper.rgba. Kotlin
+   (MnxApp.pickWallpaper / onActivityResult) crops and scales it. Rust uploads it to the atlas
+   below the glyph band (atlas glyph_band is now 512 on the keyboard) and draws it into
+   scene.content with a cover crop and a dim factor. The photo slot (2048^2 = 16 MB) was NOT used:
+   too much memory for the 50 MB budget. The file stamp is checked about once a second.
+3. Kotlin blurSupported() became blurState() (0 allowed, 1 old Android, 2 turned off by the phone);
+   the Look page shows the reason and the Developer options hint. No new JNI exports (count stays 8).
+4. palette.rs: dark default is pure black (no backdrop); aurora blobs lowered (0.045..0.015).
+   Glass tint is mixed in linear light, so key tint alpha 0.11 looked mid grey: letters now 0.040,
+   function keys 0.085. Key glass: Squircle profile, no edge shading, thin brighter rim,
+   smaller band and refraction. The app uses the black dark palette too.
+5. predict.rs: Darija words (Arabic and Latin script), more pairs, one-letter typo correction
+   (substitute / insert / delete / swap), tests. app.rs caches suggestions by (prev, word).
+6. app.rs motion: bouncier press spring (480/15, target 0.91), keys pop when the layer changes,
+   bubble and long-press popup scale in with a small overshoot (ease_back).
+
+Not verified on the device yet: see-through reason, photo picker, emoji fix, new glass look.
+Android Kotlin/JNI edits are only compiled by CI.

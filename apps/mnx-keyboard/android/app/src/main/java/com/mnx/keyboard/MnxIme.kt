@@ -106,13 +106,13 @@ class MnxIme : InputMethodService(), SurfaceHolder.Callback, View.OnTouchListene
         }
     }
 
-    /** Android 12+ and the device allows blurring what is behind a window. */
-    fun blurSupported(): Boolean {
-        if (Build.VERSION.SDK_INT < 31) return false
+    /** 0 = the system allows blur behind the keyboard, 1 = Android older than 12, 2 = the phone turned it off. */
+    fun blurState(): Int {
+        if (Build.VERSION.SDK_INT < 31) return 1
         return try {
-            getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true
+            if (getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true) 0 else 2
         } catch (e: Throwable) {
-            false
+            2
         }
     }
 

@@ -20,6 +20,7 @@ use mnx_glass::ui::{Icon, Rect, Scroll, Segmented, Slider, Tab, TabBar, TabEvent
 use std::sync::Arc;
 
 const THEMES: &[&str] = &["Auto", "Dark", "Light"];
+const BGS: &[&str] = &["Black", "Aurora", "Photo"];
 const TABS: &[Tab] = &[Tab { icon: Icon::Home, label: "Home" }, Tab { icon: Icon::Drop, label: "Look" }, Tab { icon: Icon::Sliders, label: "System" }, Tab { icon: Icon::Grid, label: "Logs" }];
 /// Bytes of log text shown on the Logs page and sent in a report.
 const LOG_VIEW: u64 = 14 * 1024;
@@ -47,6 +48,10 @@ pub struct SettingsApp {
     theme: Segmented,
     toggles: [Toggle; 5],
     sliders: [Slider; 3],
+    bgseg: Segmented,
+    wall_dim: Slider,
+    /// Waiting for the picture chooser: the photo file stamp before it opened.
+    picking: Option<u64>,
     updates: update::Shared,
     shown: State,
     enabled: bool,
@@ -81,6 +86,9 @@ impl SettingsApp {
             theme: Segmented::new(THEMES, theme_index(s.theme)),
             toggles: [Toggle::new(s.haptics), Toggle::new(s.cache), Toggle::new(s.logs), Toggle::new(s.blur), Toggle::new(s.motion)],
             sliders: [Slider::new("Frost", 0.0, 100.0, s.frost as f32, 0), Slider::new("Bend", 0.0, 100.0, s.bend as f32, 0), Slider::new("Shine", 0.0, 100.0, s.shine as f32, 0)],
+            bgseg: Segmented::new(BGS, s.bg as usize),
+            wall_dim: Slider::new("Dim", 0.0, 100.0, s.wall_dim as f32, 0),
+            picking: None,
             updates: update::shared(),
             shown: State::Idle,
             refresh: false,
@@ -330,6 +338,15 @@ impl GlassApp for SettingsApp {
         let u = w / 360.0;
         let dt = input.dt;
         scene.text.set_arabic(true);
+        if let Some(before) = self.picking {
+            let now = crate::wallpaper::stamp(&self.host.data_dir());
+            if now != 0 && now != before {
+                self.picking = None;
+                settings::update(|s| s.bg = 2);
+                self.bgseg.selected = 2;
+                self.say("Keyboard photo is ready");
+            }
+        }
         let set = settings::get();
 
         if !self.mode_ready {
@@ -344,7 +361,7 @@ impl GlassApp for SettingsApp {
             self.host.bars(light);
         }
         let k = self.mode.value.clamp(0.0, 1.0);
-        let pal = Palette::dark().mix(&Palette::light(), k).drifting(if set.motion { 1.8 } else { 0.0 });
+        let pal = Palette::dark_black().mix(&Palette::light(), k).drifting(if set.motion { 1.8 } else { 0.0 });
 
         // keep state that other threads or the system change
         let now = self.updates.lock().map(|g| g.clone()).unwrap_or(State::Idle);
@@ -664,6 +681,43 @@ impl SettingsApp {
         }
         y += card_h + 20.0 * u;
 
+        y = section(cx, pad, y, "Background");
+        let bg_h = 2.0 * ROW * u + 52.0 * u;
+        cx.card(Rect::new(pad, y, cw, bg_h));
+        let r = Self::row(cx, pad, cw, y, 0, "Style");
+        let seg = Rect::new(r.x + r.w - 14.0 * u - 176.0 * u, r.y + (r.h - 32.0 * u) * 0.5, 176.0 * u, 32.0 * u);
+        if cx.tapped(seg) {
+            let i = (((cx.tap.map_or(0.0, |t| t.0) - seg.x) / seg.w) * 3.0).floor().clamp(0.0, 2.0) as usize;
+            self.bgseg.selected = i;
+            settings::update(|s| s.bg = i as u8);
+        }
+        let seg_s = cx.screen(seg);
+        self.bgseg.update(&[], seg_s, cx.dt);
+        let mut track = cx.pal.key_glass(seg.h, [cx.pal.function[0], cx.pal.function[1], cx.pal.function[2], 0.45]);
+        track.blur = 0.5;
+        self.bgseg.draw(&mut cx.scene.list, seg_s, u, &track, text);
+        let r = Self::row(cx, pad, cw, y, 1, "Photo");
+        let have = mnx_wall_exists(&self.host.data_dir());
+        cx.text(Rect::new(r.x, r.y, r.w - 200.0 * u, r.h), 14.0, dim, Align::Right, if have { "Saved" } else { "None" });
+        if Self::pill_at(cx, r, 100.0, 80.0, "Choose", false) {
+            self.picking = Some(crate::wallpaper::stamp(&self.host.data_dir()));
+            self.host.pick_wallpaper();
+        }
+        if have && Self::pill_at(cx, r, 14.0, 76.0, "Remove", false) {
+            crate::wallpaper::remove(&self.host.data_dir());
+            settings::update(|s| s.bg = 0);
+            self.bgseg.selected = 0;
+        }
+        let area = Rect::new(pad + 18.0 * u, y + 2.0 * ROW * u + 4.0 * u, cw - 36.0 * u, 44.0 * u);
+        let mut sl = std::mem::replace(&mut self.wall_dim, Slider::new("", 0.0, 1.0, 0.0, 0));
+        let ch = cx.slider(area, &mut sl);
+        let dim_v = sl.value.round() as u8;
+        self.wall_dim = sl;
+        if ch {
+            settings::update(|s| s.wall_dim = dim_v);
+        }
+        y += bg_h + 20.0 * u;
+
         y = section(cx, pad, y, "See through");
         cx.card(Rect::new(pad, y, cw, 2.0 * ROW * u));
         let r = Self::row(cx, pad, cw, y, 0, "Blur the app behind it");
@@ -675,9 +729,16 @@ impl SettingsApp {
         let r = Self::row(cx, pad, cw, y, 1, "Active now");
         let on = settings::see_through() && settings::get().blur;
         cx.dot(pad + cw - 20.0 * u, r.y + r.h * 0.5, on);
-        cx.text(Rect::new(r.x, r.y, r.w - 44.0 * u, r.h), 14.0, dim, Align::Right, if on { "Yes" } else { "No" });
+        let why = match settings::SEE_REASON.load(std::sync::atomic::Ordering::Relaxed) {
+            1 => "Yes",
+            2 => "Off in settings",
+            3 => "Needs Android 12",
+            4 => "Blocked by phone",
+            _ => "Open the keyboard once",
+        };
+        cx.text(Rect::new(r.x, r.y, r.w - 44.0 * u, r.h), 14.0, dim, Align::Right, if on { "Yes" } else { why });
         y += 2.0 * ROW * u + 8.0 * u;
-        cx.text(Rect::new(pad + 8.0 * u, y, cw - 16.0 * u, 34.0 * u), 12.0, dim, Align::Left, "Needs Android 12 or newer and a phone that allows window blur.");
+        cx.text(Rect::new(pad + 8.0 * u, y, cw - 16.0 * u, 34.0 * u), 12.0, dim, Align::Left, "If blocked: Settings > Developer options > Enable window blurs (some phones disable it to save battery).");
         y + 44.0 * u
     }
 
@@ -783,4 +844,9 @@ impl SettingsApp {
         }
         y0 + body_h
     }
+}
+
+/// True when a keyboard photo has been saved.
+fn mnx_wall_exists(dir: &std::path::Path) -> bool {
+    crate::wallpaper::stamp(dir) != 0
 }

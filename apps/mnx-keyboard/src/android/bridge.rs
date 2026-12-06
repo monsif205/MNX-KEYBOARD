@@ -91,7 +91,7 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeCreate<'a>(mut env: En
             .spawn(move || {
                 let app = KeyboardApp::new(Box::new(ImeSink(svc2.clone(), enter2)));
                 let platform = Box::new(ImePlatform { service: svc2, dark: dark2, data });
-                runner::run(rx, Box::new(app), platform, mnx_glass::glass::GlassConfig { atlas_size: 1024, glyph_band: 1024, max_instances: 1024, ..mnx_glass::glass::GlassConfig::compact() });
+                runner::run(rx, Box::new(app), platform, mnx_glass::glass::GlassConfig { atlas_size: 1024, glyph_band: 512, max_instances: 1024, ..mnx_glass::glass::GlassConfig::compact() });
             })
             .map_err(|_| jni::errors::Error::NullPtr("thread"))?;
         *host = Some(Host { tx, dark: dark_flag, enter });
@@ -111,7 +111,11 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeView<'a>(mut env: EnvU
         // Window blur (Android 12+): the service asks the system for it, and only then do we make
         // the surface translucent and the swapchain premultiplied; otherwise the old opaque path.
         let want = crate::settings::get().blur;
-        let ok = want && env.call_method(&service, jni_str!("blurSupported"), jni_sig!("()Z"), &[]).and_then(|v| v.z()).unwrap_or(false);
+        let state = env.call_method(&service, jni_str!("blurState"), jni_sig!("()I"), &[]).and_then(|v| v.i()).unwrap_or(2);
+        let ok = want && state == 0;
+        // 1 active, 2 switched off here, 3 needs Android 12, 4 blocked by the phone
+        let reason = if !want { 2 } else { match state { 0 => 1, 1 => 3, _ => 4 } };
+        crate::settings::SEE_REASON.store(reason, Ordering::Relaxed);
         crate::settings::SEE_THROUGH.store(ok, Ordering::Relaxed);
         mnx_glass::vk::swapchain::TRANSPARENT.store(ok, Ordering::Relaxed);
         // PixelFormat.TRANSLUCENT -3, OPAQUE -1

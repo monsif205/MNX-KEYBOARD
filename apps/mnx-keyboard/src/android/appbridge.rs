@@ -222,6 +222,13 @@ impl Host for AndroidHost {
         });
     }
 
+    fn pick_wallpaper(&self) {
+        self.run((), "pick_wallpaper", |env, act| {
+            env.call_method(act, jni_str!("pickWallpaper"), jni_sig!("()V"), &[])?;
+            Ok(())
+        });
+    }
+
     fn data_dir(&self) -> PathBuf {
         self.data.clone()
     }

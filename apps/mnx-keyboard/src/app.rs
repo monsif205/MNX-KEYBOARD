@@ -52,6 +52,14 @@ pub struct KeyboardApp {
     glow: [Spring; MAX_KEYS],
     mode: Spring,
     mode_ready: bool,
+    /// Keyboard photo: file stamp, atlas it was uploaded to, time to next file check.
+    wall_stamp: u64,
+    wall_atlas: u64,
+    wall_check: f32,
+    wall_on: bool,
+    /// Suggestions for the current (previous word, word): worked out once, not every frame.
+    sugg_key: (String, String, bool),
+    sugg: Vec<String>,
     settle: f32,
     /// Flash of the three bar cells after a tap (1 → 0).
     bar_flash: [f32; 3],
@@ -77,10 +85,16 @@ impl KeyboardApp {
             board: Board::default(),
             sink,
             pointers: [None; POINTERS],
-            squash: [Spring::snappy(1.0); MAX_KEYS],
+            squash: [pop_spring(1.0); MAX_KEYS],
             glow: [Spring::new(0.0, 380.0, 30.0); MAX_KEYS],
             mode: Spring::new(0.0, 160.0, 20.0),
             mode_ready: false,
+            wall_stamp: 0,
+            wall_atlas: 0,
+            wall_check: 0.0,
+            wall_on: false,
+            sugg_key: (String::new(), String::new(), false),
+            sugg: Vec::new(),
             settle: SETTLE,
             bar_flash: [0.0; 3],
             trail: [(0.0, 0.0, 9.0); TRAIL],
@@ -194,7 +208,13 @@ impl KeyboardApp {
     /// The bar above the keys: three word suggestions, or Paste | Select all | Copy when there are none.
     fn draw_bar(&mut self, scene: &mut SceneInput, pal: &Palette, w: f32, strip: f32, u: f32, dt: f32) {
         let ar = self.board.lang.is_arabic();
-        let sugg = if self.board.layer == crate::layout::Layer::Letters { self.board.pred.suggest(&self.board.prev_word, &self.board.word) } else { Vec::new() };
+        let letters = self.board.layer == crate::layout::Layer::Letters;
+        let key = (self.board.prev_word.clone(), self.board.word.clone(), letters);
+        if key != self.sugg_key {
+            self.sugg = if letters { self.board.pred.suggest(&key.0, &key.1) } else { Vec::new() };
+            self.sugg_key = key;
+        }
+        let sugg = self.sugg.clone();
         self.bar_words = !sugg.is_empty();
         let labels: [String; 3] = if self.bar_words {
             // best suggestion in the middle, like iOS
@@ -246,6 +266,39 @@ fn icon_for(kind: Kind, shift: Shift) -> Option<Icon> {
     }
 }
 
+impl KeyboardApp {
+    /// Keeps the keyboard photo in the atlas: checks the file about once a second, uploads it
+    /// when it changed (or the atlas was rebuilt) and says whether it can be drawn.
+    fn wall_update(&mut self, input: &FrameInput, scene: &mut SceneInput, dt: f32, want: bool) {
+        if !want {
+            self.wall_on = false;
+            return;
+        }
+        self.wall_check -= dt;
+        let fresh = scene.atlas.id != self.wall_atlas;
+        if self.wall_check > 0.0 && !fresh {
+            return;
+        }
+        self.wall_check = 1.0;
+        let Some(dir) = input.platform.data_dir() else { return };
+        let stamp = crate::wallpaper::stamp(&dir);
+        if stamp == 0 {
+            self.wall_on = false;
+            self.wall_stamp = 0;
+            return;
+        }
+        if stamp != self.wall_stamp || fresh {
+            if let Some(px) = crate::wallpaper::load(&dir) {
+                let b = scene.atlas.band();
+                scene.atlas.queue(0, b, crate::wallpaper::W, crate::wallpaper::H, px);
+                self.wall_stamp = stamp;
+                self.wall_atlas = scene.atlas.id;
+                self.wall_on = true;
+            }
+        }
+    }
+}
+
 impl GlassApp for KeyboardApp {
     fn frame(&mut self, input: &FrameInput, scene: &mut SceneInput) {
         let (w, h) = (input.width as f32, input.height as f32);
@@ -267,7 +320,8 @@ impl GlassApp for KeyboardApp {
         let shape = (self.board.lang.is_arabic(), self.board.layer);
         if shape != self.shape {
             self.shape = shape;
-            self.squash = [Spring::snappy(1.0); MAX_KEYS];
+            // the new keys pop in: they start slightly small and spring up with a little overshoot
+            self.squash = [pop_spring(0.86); MAX_KEYS];
             self.glow = [Spring::new(0.0, 380.0, 30.0); MAX_KEYS];
         }
         scene.text.set_arabic(true);
@@ -314,7 +368,7 @@ impl GlassApp for KeyboardApp {
             }
         }
         for i in 0..MAX_KEYS {
-            self.squash[i].set_target(if down[i] { 0.93 } else { 1.0 });
+            self.squash[i].set_target(if down[i] { 0.91 } else { 1.0 });
             self.glow[i].set_target(if down[i] { 1.0 } else { 0.0 });
             self.squash[i].step(dt);
             self.glow[i].step(dt);
@@ -322,8 +376,12 @@ impl GlassApp for KeyboardApp {
         self.mode.set_target(if self.effective_dark(input) { 0.0 } else { 1.0 });
         self.mode.step(dt);
         let see = crate::settings::see_through() && crate::settings::get().blur;
-        let pal = Palette::dark().mix(&Palette::light(), self.mode.value.clamp(0.0, 1.0));
+        let set = crate::settings::get();
+        let dark = if set.bg == 1 { Palette::dark() } else { Palette::dark_black() };
+        let light = if set.bg == 2 { Palette::light().without_backdrop() } else { Palette::light() };
+        let pal = dark.mix(&light, self.mode.value.clamp(0.0, 1.0));
         let pal = if see { pal.without_backdrop() } else { pal };
+        self.wall_update(input, scene, dt, set.bg == 2 && !see);
 
         // backdrop
         scene.blur_levels = 3;
@@ -333,6 +391,16 @@ impl GlassApp for KeyboardApp {
         scene.uniforms.time[3] = if see { 1.0 } else { 0.0 };
         scene.uniforms.begin_group(0.0);
 
+        if self.wall_on {
+            let (fw, fh) = crate::wallpaper::cover(w, h);
+            let (u0, v0) = ((1.0 - fw) * 0.5, (1.0 - fh) * 0.5);
+            let b = scene.atlas.band();
+            let uv = scene.atlas.uv(0, b, crate::wallpaper::W, crate::wallpaper::H);
+            let (uw, uh) = (uv[2] - uv[0], uv[3] - uv[1]);
+            let uv = [uv[0] + uw * u0, uv[1] + uh * v0, uv[0] + uw * (u0 + fw), uv[1] + uh * (v0 + fh)];
+            let k = 1.0 - set.wall_dim as f32 / 100.0 * 0.9;
+            scene.content.image(Rect::new(0.0, 0.0, w, h), 0.0, uv, false, [k, k, k, 1.0]);
+        }
         if self.emoji_open {
             self.emoji.draw(scene, input.platform, &pal, &geo, w, dt, self.board.lang.is_arabic());
             return;
@@ -405,8 +473,10 @@ impl GlassApp for KeyboardApp {
             }
             if p.popup {
                 let items = popup_items(&self.board, p.kind);
-                let (b, cw) = popup_rect(&geo, p.key, items.len(), w);
-                let mut m = pal.key_glass(b.h, [pal.letter[0], pal.letter[1], pal.letter[2], (pal.letter[3] + 0.3).min(1.0)]);
+                let (b0, cw0) = popup_rect(&geo, p.key, items.len(), w);
+                let sc = 0.72 + 0.28 * ease_back(((p.held - LONG_PRESS) / 0.16).clamp(0.0, 1.0));
+                let (b, cw) = (scaled(b0, sc), cw0 * sc);
+                let mut m = pal.key_glass(b.h, [pal.letter[0], pal.letter[1], pal.letter[2], (pal.letter[3] + pal.function[3] * 0.8).min(1.0)]);
                 m.radius = b.h * 0.3;
                 scene.list.shadow(b.offset(0.0, 4.0 * u), m.radius, 12.0 * u, 12.0 * u, pal.shadow);
                 scene.list.glass(b, &m);
@@ -418,7 +488,7 @@ impl GlassApp for KeyboardApp {
                         scene.list.solid(Rect::new(cell.x + pad, cell.y + pad, cell.w - 2.0 * pad, cell.h - 2.0 * pad), b.h * 0.24, [pal.accent[0], pal.accent[1], pal.accent[2], 0.95]);
                     }
                     let ink = if on { pal.accent_ink } else { pal.text };
-                    scene.label(cell, TextStyle::new(24.0 * u, ink).align(Align::Center), text);
+                    scene.label(cell, TextStyle::new(24.0 * u * sc, ink).align(Align::Center), text);
                 }
                 continue;
             }
@@ -426,8 +496,9 @@ impl GlassApp for KeyboardApp {
             let (bw, bh) = (k.w * 1.55, k.h * 1.55);
             let x = (k.x + (k.w - bw) * 0.5).clamp(2.0 * u, w - bw - 2.0 * u);
             let y = (k.y - bh + k.h * 0.28).max(2.0 * u);
-            let b = Rect::new(x, y, bw, bh);
-            let mut bubble = pal.key_glass(bh, [pal.letter[0], pal.letter[1], pal.letter[2], (pal.letter[3] + 0.25).min(1.0)]);
+            let sc = 0.6 + 0.4 * ease_back((p.held / 0.12).clamp(0.0, 1.0));
+            let b = scaled(Rect::new(x, y, bw, bh), sc);
+            let mut bubble = pal.key_glass(bh, [pal.letter[0], pal.letter[1], pal.letter[2], (pal.letter[3] + pal.function[3] * 0.8).min(1.0)]);
             bubble.radius = bh * 0.2;
             bubble.refraction = bh * 0.14;
             bubble.blur = 0.75;
@@ -435,7 +506,7 @@ impl GlassApp for KeyboardApp {
             scene.list.shadow(b.offset(0.0, 4.0 * u), bubble.radius, 12.0 * u, 12.0 * u, pal.shadow);
             scene.list.glass(b, &bubble);
             let label = self.board.label(p.kind);
-            scene.label(b, TextStyle::new(34.0 * u, pal.text).align(Align::Center), &label);
+            scene.label(b, TextStyle::new(34.0 * u * sc, pal.text).align(Align::Center), &label);
         }
     }
 
@@ -473,6 +544,19 @@ fn popup_rect(geo: &Geo, key: usize, n: usize, w: f32) -> (Rect, f32) {
     let x = (k.x + (k.w - total) * 0.5).clamp(2.0 * u, (w - total - 2.0 * u).max(2.0 * u));
     let y = (k.y - h - 6.0 * u).max(2.0 * u);
     (Rect::new(x, y, total, h), cw)
+}
+
+/// Press spring: a little bouncy, so keys settle with a small overshoot like glass drops.
+fn pop_spring(v: f32) -> Spring {
+    let mut s = Spring::new(v, 480.0, 15.0);
+    s.set_target(1.0);
+    s
+}
+
+/// Ease-out with a slight overshoot: 0 -> 1.
+fn ease_back(t: f32) -> f32 {
+    let x = t - 1.0;
+    1.0 + 2.70158 * x * x * x + 1.70158 * x * x
 }
 
 fn scaled(r: Rect, s: f32) -> Rect {

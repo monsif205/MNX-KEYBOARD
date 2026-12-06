@@ -31,7 +31,11 @@ pub struct Atlas {
     pub glyphs_full: bool,
     /// Counts band resets, so caches that hold atlas positions know when they are stale.
     pub epoch: u32,
+    /// Unique per atlas, so a cache can tell a new atlas (new surface) from the one it filled.
+    pub id: u64,
 }
+
+static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Default for Atlas {
     fn default() -> Self {
@@ -57,7 +61,13 @@ impl Atlas {
             pending: Vec::new(),
             glyphs_full: false,
             epoch: 0,
+            id: NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         }
+    }
+
+    /// First row below the glyph band (where thumbnail cells, or a fixed picture, can live).
+    pub fn band(&self) -> u32 {
+        self.band
     }
 
     pub fn size(&self) -> u32 {
