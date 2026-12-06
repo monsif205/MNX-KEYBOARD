@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Loads libvulkan and creates the instance.
 
 use crate::error::{GlassError, GlassResult};

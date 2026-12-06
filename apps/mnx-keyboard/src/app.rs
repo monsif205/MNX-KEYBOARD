@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! The keyboard as a GlassApp: touch handling, key glass, preview bubble.
 //! Keys with a letter fire when the finger lifts (sliding to another key
 //! moves the choice); Shift, Backspace and the layer keys act on touch.

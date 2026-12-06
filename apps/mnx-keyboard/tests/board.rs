@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 use mnx_keyboard::board::{Board, Enter, Shift};
 use mnx_keyboard::layout::{Kind, Lang, Layer};
 use mnx_keyboard::sink::{Action, Recorder};

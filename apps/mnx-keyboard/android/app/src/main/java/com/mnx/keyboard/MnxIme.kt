@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 package com.mnx.keyboard
 
 import android.content.res.Configuration

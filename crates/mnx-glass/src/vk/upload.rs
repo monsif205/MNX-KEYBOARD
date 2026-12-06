@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! One-time upload of pixel data into a sampled texture, left SHADER_READ_ONLY.
 
 use crate::error::{GlassError, GlassResult};

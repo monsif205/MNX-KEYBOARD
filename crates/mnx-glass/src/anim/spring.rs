@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Damped spring, integrated with fixed sub-steps so it stays stable at any frame rate.
 
 #[derive(Clone, Copy, Debug)]

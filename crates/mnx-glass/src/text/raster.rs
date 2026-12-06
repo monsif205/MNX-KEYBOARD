@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Glyph rasteriser: turns one outline into an 8-bit coverage bitmap.
 //! Outlines are read straight from the font on demand, so memory stays at the
 //! size of the font file plus the one bitmap being drawn.

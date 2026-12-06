@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Photo viewer: opens from a grid cell into full screen on a spring,
 //! pinch to zoom around the fingers, pan when zoomed, double tap to zoom,
 //! swipe sideways for the next photo, drag down to dismiss back into the cell.

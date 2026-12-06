@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Compiles every WGSL shader in shaders/ to SPIR-V at build time (pure Rust, naga).
 
 use naga::back::spv;

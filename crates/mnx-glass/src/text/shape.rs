@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Shaping: bidi reordering into visual runs (Arabic right to left, Latin left
 //! to right), font fallback per character, then rustybuzz for joining forms,
 //! ligatures and kerning.

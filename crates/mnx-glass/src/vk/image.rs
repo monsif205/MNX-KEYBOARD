@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Texture: device-local 2D image with its view and memory.
 
 use crate::error::{GlassError, GlassResult};

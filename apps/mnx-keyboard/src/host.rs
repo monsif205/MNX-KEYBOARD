@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! What the settings screen needs from the phone. Android implements this
 //! over JNI; tests and the headless renderer use `NoHost`.
 

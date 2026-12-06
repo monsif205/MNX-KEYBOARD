@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Word wrapping: breaks text into lines that fit a width. Paragraphs split
 //! on '\n'; lines break at spaces, and a word longer than the width breaks
 //! between characters. Returns byte ranges so callers can map a cursor.

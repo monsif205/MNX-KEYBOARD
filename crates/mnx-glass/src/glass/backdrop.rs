@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Backdrop: the colour field behind the glass (what the glass bends and
 //! frosts). Two ready palettes, dark and light; apps may build their own.
 //! A frame that never calls `apply` keeps the original demo scene.

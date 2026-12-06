@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Bottom sheet: a frosted glass panel that rises on a spring, follows the
 //! finger on its grabber and settles at the nearest detent or closes on a flick.
 

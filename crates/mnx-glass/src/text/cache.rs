@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Glyph cache: rasterises each (face, glyph, size) once into the atlas.
 
 use crate::glass::atlas::{Atlas, Uv};

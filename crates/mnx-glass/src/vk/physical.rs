@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Picks the GPU and the graphics+present queue family.
 
 use crate::error::{GlassError, GlassResult};

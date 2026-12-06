@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Morph menu: a round glass button that melts open into a menu panel and
 //! back, like iOS 26 context menus. Shape, radius and content all ride one spring.
 

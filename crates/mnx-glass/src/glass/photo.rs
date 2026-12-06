@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Photo slot (CPU side): one large texture for the image shown full screen.
 //! Setting new pixels queues a single upload; the renderer copies it next frame.
 //! Its side comes from GlassConfig (`photo` off: no texture, uploads ignored).

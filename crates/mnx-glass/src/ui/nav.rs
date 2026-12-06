@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Navigation stack with the iOS push/pop slide: the new page comes in from
 //! the right while the one below slides a third of the way left and dims.
 //! A swipe from the left edge drags the top page back; release past half

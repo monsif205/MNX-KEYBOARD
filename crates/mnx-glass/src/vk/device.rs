@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Creates the logical device and its single graphics queue.
 
 use crate::error::{GlassError, GlassResult};

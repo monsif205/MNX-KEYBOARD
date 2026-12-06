@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Selection lens: a glass pill that slides between slots, stretches with its
 //! speed and swells while pressed. Shared by tab bars and segmented controls.
 

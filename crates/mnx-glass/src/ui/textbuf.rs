@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! TextBuf: fixed stack buffer for per-frame text, no heap allocation.
 
 use std::fmt;

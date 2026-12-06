@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! The contract between mnx-glass and an app built on it.
 
 use crate::glass::SceneInput;

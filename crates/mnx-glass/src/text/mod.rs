@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Smooth text: system fonts, Arabic shaping and right-to-left layout,
 //! glyphs cached in the atlas and drawn as coverage quads.
 

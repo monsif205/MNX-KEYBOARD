@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! User settings, kept as plain `key=value` lines in `settings.txt`.
 //! The keyboard service and the settings screen live in one process, so both
 //! read the same in-memory copy; every change is written to disk at once.

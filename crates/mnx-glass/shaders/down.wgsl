@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 // Blur pyramid: one downsample step. 13 taps in three overlapping boxes
 // (centre box weighted most), so thin bright details never flicker or block.
 

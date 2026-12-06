@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! JNI entry points of `com.mnx.keyboard.MnxApp`, the settings activity.
 //! Same idea as the keyboard bridge: the Kotlin class only forwards; Rust
 //! builds the view, draws the screen and talks to the phone through `AndroidHost`.

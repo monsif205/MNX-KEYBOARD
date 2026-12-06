@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! On-disk Vulkan pipeline cache. The directory is set once by the app; the
 //! driver itself rejects data from another GPU or driver version, so a stale
 //! file is harmless. Saved after the pipelines are built, written atomically.

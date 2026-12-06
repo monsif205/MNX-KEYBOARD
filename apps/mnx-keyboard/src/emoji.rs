@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! The emoji panel: a horizontally scrolling grid (4 rows) with a category bar below.
 //! Pictures come from the system (Platform::emoji_bitmap), are put in the atlas on first
 //! use and forgotten when the atlas band restarts, so memory stays flat: only emoji that

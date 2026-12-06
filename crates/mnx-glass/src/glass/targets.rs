@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Offscreen targets (scene + blur pyramid) and all framebuffers; rebuilt on resize.
 
 use crate::error::GlassResult;

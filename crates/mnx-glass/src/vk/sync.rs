@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Per-frame fences and per-image semaphores.
 
 use crate::error::{GlassError, GlassResult};

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! GlassConfig: how much memory the renderer may use. The defaults suit the
 //! photo-heavy demo; `compact()` suits small apps that draw only glass and text.
 

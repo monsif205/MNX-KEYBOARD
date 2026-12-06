@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Command pool and per-frame command buffers: one offscreen + one present per slot.
 
 use crate::error::{GlassError, GlassResult};

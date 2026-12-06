@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Segmented control: glass track with a liquid lens that slides to the
 //! chosen segment and can be dragged.
 

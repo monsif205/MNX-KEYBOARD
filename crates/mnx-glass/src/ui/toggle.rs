@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Toggle switch. The knob turns into a glass lens while held, like iOS 26,
 //! and slides on a spring; dragging across flips it too.
 

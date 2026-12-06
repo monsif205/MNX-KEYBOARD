@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Image decoding: JPEG, PNG and WebP bytes (or raw pixels) to RGBA8, sized for the atlas
 //! (square centre-cropped thumbnail) or for the photo slot (fit inside a box).
 

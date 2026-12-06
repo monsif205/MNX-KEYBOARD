@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 // All UI primitives in one instanced pipeline: solid, glass, glyph, shadow, merged glass group, icon.
 
 struct Frame {

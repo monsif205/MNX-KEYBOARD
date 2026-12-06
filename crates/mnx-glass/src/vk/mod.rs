@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Vulkan core: device, swapchain, resources, per-frame submission.
 
 pub mod buffer;

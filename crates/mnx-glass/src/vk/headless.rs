@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Headless device for validation runs (CI, lavapipe): no surface, optional
 //! Khronos validation layer with an error counter.
 

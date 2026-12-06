@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Render thread. Messages from the Kotlin side arrive on a channel; the
 //! thread sleeps on it whenever nothing moves, so an idle keyboard uses no CPU
 //! and no GPU. It owns the Vulkan objects, created when a surface arrives and

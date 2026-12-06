@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Jelly response for any glass rect: squash on press, stretch along the
 //! direction of travel, wobble back on springs. Feed it the rect each frame.
 

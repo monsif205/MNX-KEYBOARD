@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! mnx-glass: GPU liquid glass UI library for the MNX ecosystem.
 
 pub mod anim;

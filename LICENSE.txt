@@ -1,0 +1,80 @@
+MNX OPEN LICENSE, VERSION 1.0
+
+Copyright (c) 2026 Monsif biy (GitHub: monsif205). All rights reserved except as
+granted below.
+
+Applies to: MNX Keyboard, the mnx-glass library, the tools and every other file in
+this repository, unless a file says otherwise.
+
+1. PERMISSION
+
+Anyone who receives a copy of this software and its documentation (the "Software")
+may, free of charge and without asking:
+
+  a) use the Software for any purpose, personal or commercial;
+  b) copy, build, install and run it, on any number of devices;
+  c) modify it, adapt it, translate it and make derivative works;
+  d) publish and distribute it, in source form or as a built program (for example
+     an APK), unchanged or modified;
+  e) sublicense it and sell copies or products that include it.
+
+2. CONDITIONS
+
+These conditions are what the permission depends on:
+
+  a) AUTHOR NAME STAYS. Every copy and every substantial portion of the Software
+     must keep the copyright line "Copyright (c) 2026 Monsif biy" and this license
+     text. The author's name written at the top of a source file must stay at the
+     top of that file, also in modified versions. You may add your own name below
+     it for your own changes; you may not remove or replace the original name.
+
+  b) CREDIT IN PRODUCTS. A built program or product that contains the Software or a
+     substantial part of it must show the credit "Based on MNX by Monsif biy"
+     somewhere a user can find it (for example an About screen, a settings page or
+     the store description), together with a link to the original repository or to
+     this license.
+
+  c) SAY WHAT YOU CHANGED. A modified version must carry a clear note that it was
+     changed, and must not present itself as the original or as made, approved or
+     supported by the author.
+
+  d) NAMES. This license gives no right to use the author's name, or the names
+     "MNX", "MNX Keyboard" and "mnx-glass", as the name or brand of a different
+     product, other than the credit in 2(b) and honest mention of where the
+     Software comes from.
+
+If you do not meet these conditions, the permission in section 1 ends for you. It
+comes back if you fix the problem. Anyone who received the Software from you keeps
+their own permission as long as they follow these conditions themselves.
+
+3. NO WARRANTY
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NON-INFRINGEMENT. THE SOFTWARE IS A KEYBOARD: IT HANDLES
+EVERYTHING YOU TYPE. YOU ARE RESPONSIBLE FOR CHECKING THE CODE YOU INSTALL AND FOR
+HOW YOU USE IT.
+
+4. LIMIT OF LIABILITY
+
+IN NO EVENT SHALL THE AUTHOR OR COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR
+OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+5. CONTRIBUTIONS
+
+If you send changes back to the author (for example a pull request), you agree that
+they are given under this same license, and that the author may include them in the
+Software and in future versions under this license or a later version of it.
+
+6. THIRD-PARTY CODE
+
+Libraries that the Software depends on (listed in Cargo.lock and the Gradle files)
+keep their own licenses. This license covers only the work of the author.
+
+7. GENERAL
+
+If any part of this license cannot be enforced where you live, the rest still
+applies. This license is not legal advice; for a special case (for example
+selling the Software inside a larger product) ask a lawyer.

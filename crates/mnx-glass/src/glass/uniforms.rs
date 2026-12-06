@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Per-frame uniform block, layout identical to `Frame` in every shader.
 
 pub const MAX_SHAPES: usize = 16;

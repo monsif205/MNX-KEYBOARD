@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Physical motion for UI: springs, jelly deformation, shape morphs, press
 //! ripples and tilt-driven light.
 

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Final pass into the swapchain image: sharp backdrop, then every UI instance.
 
 use crate::glass::{pipelines::Pipelines, targets::Targets};

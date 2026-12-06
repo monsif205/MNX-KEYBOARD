@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Render passes, shared layouts and the five glass pipelines.
 
 use crate::error::GlassResult;

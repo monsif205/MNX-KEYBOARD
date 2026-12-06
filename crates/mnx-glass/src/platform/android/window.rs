@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! ANativeWindow as a Vulkan surface source.
 
 use crate::error::{GlassError, GlassResult};

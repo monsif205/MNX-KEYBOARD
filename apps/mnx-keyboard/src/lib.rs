@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! MNX Keyboard: iOS-style liquid-glass system keyboard on mnx-glass.
 
 pub mod app;

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! What the keyboard asks of the host app (the text field's owner).
 //! Android implements `Sink` over the InputConnection; tests record the calls.
 

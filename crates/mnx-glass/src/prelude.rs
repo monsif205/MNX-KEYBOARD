@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Everything an app needs, in one import: `use mnx_glass::prelude::*;`
 
 pub use crate::anim::Spring;

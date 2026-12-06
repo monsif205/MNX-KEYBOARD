@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Built-in 5x7 pixel font (ASCII 32..=95) baked into a 64x64 R8 atlas, 8x8 cells.
 
 pub const ATLAS_SIZE: u32 = 64;

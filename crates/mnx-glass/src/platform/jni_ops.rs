@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! JNI calls on the Activity: permission check / request, haptic tick and finish.
 //! Takes raw VM / activity pointers so it builds (and is checked) on any host.
 

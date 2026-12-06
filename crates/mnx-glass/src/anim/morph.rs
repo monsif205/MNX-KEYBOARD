@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Shape morph: one glass shape flows from any rect and radius to any other.
 //! Each edge rides its own spring with slightly different stiffness, so the
 //! leading edge pulls ahead and the shape bulges like a liquid in motion.

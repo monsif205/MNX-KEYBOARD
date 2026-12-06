@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! The single descriptor layout shared by every glass pipeline:
 //! 0 frame uniforms, 1 source texture, 2 blurred texture, 3 font atlas, 4 sampler,
 //! 5 glyph/thumbnail atlas, 6 photo.

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! GPU instance layout shared with shaders/ui.wgsl (6 x vec4 = 96 bytes).
 
 #[repr(u32)]

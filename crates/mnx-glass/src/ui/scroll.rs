@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Scroll: vertical scrolling with iOS feel. Follows the finger, keeps
 //! momentum after release, rubber-bands past the ends and springs back.
 //! A touch that barely moves is reported as a tap on the content.

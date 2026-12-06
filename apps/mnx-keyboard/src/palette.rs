@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Keyboard colours for Dark and Light. Quiet backdrop (no streaks, no drift)
 //! so the keys stay readable and an idle keyboard costs nothing.
 

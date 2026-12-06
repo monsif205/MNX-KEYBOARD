@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Button: reports a tap when a touch goes down and up inside the same rect.
 
 use crate::input::{Phase, Touch};

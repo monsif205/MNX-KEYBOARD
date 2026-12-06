@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Atlas (CPU side): one RGBA texture shared by glyphs and image thumbnails.
 //! The top band is shelf-packed for glyphs; the rest is a grid of square
 //! thumbnail cells recycled least-recently-used. Pixel uploads are queued

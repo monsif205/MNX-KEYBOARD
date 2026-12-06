@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Swapchain creation and recreation, with pre-rotation.
 
 use crate::error::{GlassError, GlassResult};

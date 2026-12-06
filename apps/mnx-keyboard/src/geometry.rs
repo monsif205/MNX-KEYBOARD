@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Where every key sits for the current layer, and which key a finger is on.
 //! Units: u = min(width / 360, height / 280). The top strip holds the bar
 //! (paste / word / copy); the key preview bubble may rise over it.

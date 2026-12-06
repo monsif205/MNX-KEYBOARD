@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Touch points in physical pixels.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

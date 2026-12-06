@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! The keyboard photo: the app saves a picture (cropped to the keyboard's shape and scaled to
 //! W x H, raw RGBA) as `wallpaper.rgba`; the keyboard draws it behind the glass.
 

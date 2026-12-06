@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! DrawList: per-frame instance batch built by the app, drawn in order.
 
 use crate::glass::material::GlassMaterial;

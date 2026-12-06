@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! mnx-keygen: makes the app signing key (RSA) and a self-signed certificate,
 //! and can store both as GitHub secrets with the `gh` tool.
 //!

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Theme: one place for the look every widget shares, so an app restyles all
 //! of them by changing a single value.
 

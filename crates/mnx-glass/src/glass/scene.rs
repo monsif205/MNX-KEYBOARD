@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! SceneInput: everything the app fills each frame, plus the text and image
 //! services that need the atlas, wrapped so one call does the borrowing.
 

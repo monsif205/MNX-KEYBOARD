@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 [workspace]
 resolver = "2"
 members = ["crates/mnx-glass", "apps/mnx-keyboard", "tools/glass-headless", "tools/mnx-keygen"]
@@ -5,7 +6,8 @@ members = ["crates/mnx-glass", "apps/mnx-keyboard", "tools/glass-headless", "too
 [workspace.package]
 edition = "2021"
 version = "0.1.0"
-license = "LicenseRef-Proprietary"
+license = "LicenseRef-MNX-Open-1.0"
+authors = ["Monsif biy"]
 publish = false
 
 [workspace.dependencies]

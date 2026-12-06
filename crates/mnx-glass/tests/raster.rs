@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! The glyph rasteriser must agree with a brute-force supersampled rendering of the same
 //! outline. Skips fonts that are not installed on the machine.
 

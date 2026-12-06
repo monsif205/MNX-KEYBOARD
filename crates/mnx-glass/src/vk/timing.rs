@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! True GPU work time per frame: four timestamps per slot bracket the offscreen
 //! and the present command buffers, so time spent waiting for the display is excluded.
 

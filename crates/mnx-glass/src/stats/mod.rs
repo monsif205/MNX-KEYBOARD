@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Live performance numbers shown by apps: frame pacing, GPU time, CPU and RAM.
 
 pub mod clock;

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! ImageStore: maps image keys to atlas thumbnail cells and the photo slot.
 //! Ask with `thumb(key, src)` every frame you draw it: the first call starts a
 //! background decode, later calls return the texture rect once it is ready.

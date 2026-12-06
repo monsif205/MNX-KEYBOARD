@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 // Backdrop the glass refracts: drifting colour fields, light streaks, dot lattice.
 // Without a palette (back[0].w = 0) it draws the original dark demo scene;
 // with one (Backdrop::apply) it draws that palette, dark or light.

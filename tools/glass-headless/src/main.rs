@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Renders the keyboard offscreen under the validation layer, simulates touches,
 //! saves the last frame as PPM and fails on any validation error.
 //! Usage: cargo run -p glass-headless -- out.ppm [width height frames]

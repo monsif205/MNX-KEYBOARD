@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Platform-neutral surface creation contract.
 
 use crate::error::GlassResult;

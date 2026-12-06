@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 // Final pass background: copies the sharp scene onto the swapchain image.
 
 struct Frame {

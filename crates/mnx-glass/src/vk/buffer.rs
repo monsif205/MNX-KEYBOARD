@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! MappedBuffer: host-visible coherent buffer, persistently mapped.
 
 use crate::error::{GlassError, GlassResult};

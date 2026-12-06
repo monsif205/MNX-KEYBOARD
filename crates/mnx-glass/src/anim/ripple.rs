@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Press ripple: a ring of bent light that runs out from the touch point
 //! through every glass surface and fades.
 

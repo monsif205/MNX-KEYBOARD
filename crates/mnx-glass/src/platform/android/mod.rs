@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Android backend. `window` (a Surface as a Vulkan target) is always built.
 //! The NativeActivity runner, input and sensors need the `native-activity`
 //! feature: it pulls in android-activity, whose glue requires an `android_main`.

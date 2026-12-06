@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Word prediction that fits in a few KB: a short built-in word list (most common first), a
 //! few built-in word pairs, and counts learned from what the person types (saved to a small
 //! file). No network, no model. Suggestions: completions of the word being typed, or the

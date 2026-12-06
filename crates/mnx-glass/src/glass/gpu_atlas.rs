@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! GPU side of the atlas and the photo slot: owns the two textures and a
 //! staging buffer per frame slot, and records queued uploads into a frame.
 

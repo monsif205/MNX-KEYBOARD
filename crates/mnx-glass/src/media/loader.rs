@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Background decoder: one worker thread takes jobs, decodes, and sends the
 //! pixels back, so the UI thread never stalls on a large photo.
 

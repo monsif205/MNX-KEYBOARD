@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Layout: Row / Column / Stack / Padding without manual arithmetic.
 //! Immediate mode: describe the children's sizes, get their rects back.
 //!

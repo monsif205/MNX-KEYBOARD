@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! GpuCore: device-level objects shared with renderers.
 //! Gpu: core plus the window surface, swapchain and frame pacing.
 

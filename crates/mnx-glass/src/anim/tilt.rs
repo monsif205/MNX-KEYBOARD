@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Tilt-driven light: turns the gravity vector into a smoothed tilt relative
 //! to how the phone is being held, and moves the glass lights with it so the
 //! highlights slide across the rims as the phone turns.

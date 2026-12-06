@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Axis-aligned rectangle in pixels.
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! What an app may ask of the platform: keyboard, permissions, haptics, system
 //! settings, leaving. Android implements it over JNI; tools and tests use NullPlatform.
 

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Text field: single or multi line, glass background, caret, placeholder.
 //! Tap to focus (raises the soft keyboard), tap elsewhere to leave. Typing,
 //! backspace, delete, enter (new line when multi line) and arrow keys edit.

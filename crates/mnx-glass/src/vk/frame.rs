@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! One frame in two submissions:
 //! 1. offscreen work (scene, blur) is recorded and submitted without waiting
 //!    for the display, so the GPU starts while the CPU acquires the image;

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Keyboard logic with no graphics: layer, language, shift, double-space,
 //! auto-capital and key repeat. `press` returns nothing; actions go to the sink.
 

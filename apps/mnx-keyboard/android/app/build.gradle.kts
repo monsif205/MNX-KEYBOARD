@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")

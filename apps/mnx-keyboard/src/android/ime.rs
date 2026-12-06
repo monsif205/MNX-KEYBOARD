@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Calls back into the Kotlin service: typing into the field, haptics.
 //! Every call attaches the calling thread (the render thread) to the VM.
 

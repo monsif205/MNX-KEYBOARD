@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Slider: labeled value with glass knob, dragged by one touch.
 
 use crate::anim::Spring;

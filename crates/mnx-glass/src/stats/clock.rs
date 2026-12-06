@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! FrameClock: frame delta and smoothed frame time.
 
 use std::time::Instant;

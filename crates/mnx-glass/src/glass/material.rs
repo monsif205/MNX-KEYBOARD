@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! GlassMaterial: every visual property of a glass surface, all adjustable.
 //! Defaults describe clear, lens-like glass: content stays readable through the
 //! body, the rim bends what lies around the shape into it, light catches the edge.

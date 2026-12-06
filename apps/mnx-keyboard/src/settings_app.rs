@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! The app: four pages behind an iOS-style floating tab bar (the library's TabBar with its
 //! liquid selection lens). Each page does one job:
 //!   Home    keyboard status, enable/choose, updates
@@ -539,7 +540,7 @@ impl SettingsApp {
         let text = cx.pal.text;
         let dim = cx.dim();
         let ver = version_text();
-        let mut y = title(cx, pad, cw, top, "MNX Keyboard", &format!("Liquid glass keyboard  {ver}"));
+        let mut y = title(cx, pad, cw, top, "MNX Keyboard", &format!("Liquid glass keyboard  {ver}  -  by Monsif biy"));
 
         y = section(cx, pad, y, "Setup");
         cx.card(Rect::new(pad, y, cw, 2.0 * ROW * u));

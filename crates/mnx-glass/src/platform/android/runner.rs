@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Lifecycle loop: builds GPU + renderer on window creation, drops both on loss,
 //! and drives one app frame per display frame while visible.
 

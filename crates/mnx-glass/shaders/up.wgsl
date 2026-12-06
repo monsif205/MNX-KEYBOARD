@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 // Blur pyramid: one upsample step (8-tap ring, diagonals weighted double).
 
 struct Frame {

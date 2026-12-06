@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! SPIR-V module loading from build-time compiled bytes.
 
 use crate::error::{GlassError, GlassResult};

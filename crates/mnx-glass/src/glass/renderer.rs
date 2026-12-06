@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! GlassRenderer: owns every glass GPU resource and records the whole frame.
 
 use crate::error::{GlassError, GlassResult};

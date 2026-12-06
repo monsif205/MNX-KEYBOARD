@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Android implementation of Platform: soft keyboard through the activity,
 //! permissions through JNI with a short cache so polling every frame is cheap.
 

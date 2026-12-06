@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Built-in vector icons, drawn as SDF strokes by the UI shader.
 
 #[repr(u32)]

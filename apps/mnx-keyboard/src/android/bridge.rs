@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! JNI entry points of `com.mnx.keyboard.MnxIme`, the only Kotlin class.
 //! That class holds no logic: it forwards every Android callback here, and
 //! Rust builds the view, reads the editor info and the touch events itself.

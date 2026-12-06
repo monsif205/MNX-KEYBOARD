@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! iOS 26 style bottom bar: a floating glass pill of tabs with a liquid
 //! selection lens, plus a separate round glass action button.
 

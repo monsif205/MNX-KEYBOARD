@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Liquid glass renderer: backdrop scene, blur pyramid, glass composition.
 
 pub mod atlas;

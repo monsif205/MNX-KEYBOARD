@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Device tilt from the gravity sensor (accelerometer when there is none),
 //! read without blocking on the app thread's looper.
 

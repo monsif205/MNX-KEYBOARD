@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! System fonts: the device already ships Latin and Arabic faces, so the app
 //! carries none. Faces are tried in order; the first that has a glyph wins.
 //! Each file is read once for the life of the process; the Arabic face is only

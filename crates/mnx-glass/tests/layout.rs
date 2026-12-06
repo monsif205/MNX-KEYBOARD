@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 use mnx_glass::ui::{Flex, Main, Rect, Size};
 
 #[test]

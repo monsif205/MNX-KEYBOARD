@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Multi-touch gestures: keeps every active finger and reports, each frame,
 //! how the first two moved: pan of their centre, pinch scale, rotation.
 //! With one finger it reports pan only; taps and double taps are detected too.

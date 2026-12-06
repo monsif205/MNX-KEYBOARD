@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Single-subpass color render passes for offscreen targets and the swapchain.
 //! Every pass fully overwrites its target, so load is DONT_CARE (no tile load).
 

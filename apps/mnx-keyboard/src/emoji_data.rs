@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Emoji data: categories (English and Arabic names), the emoji of each, and recents.
 //! Only emoji from Unicode 12 or older, so every Android 10+ font draws them.
 

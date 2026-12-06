@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! App log: a text file in the app's private folder, plus logcat on Android.
 //! The file part can be switched on and off at any time. Panics are always
 //! written to `crash.txt` (even with logs off) so the next start can show them.

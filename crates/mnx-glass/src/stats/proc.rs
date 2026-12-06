@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! ProcSampler: process CPU load and memory from /proc, sampled twice a second.
 
 use std::fs;

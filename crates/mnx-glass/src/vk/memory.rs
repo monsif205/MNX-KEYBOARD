@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Memory type selection and allocation.
 
 use crate::error::{GlassError, GlassResult};

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! In-app update: asks GitHub for the latest release, downloads the APK,
 //! checks its SHA-256 and leaves the file ready for the system installer.
 //! Work runs on its own thread; the screen polls the shared `State`.

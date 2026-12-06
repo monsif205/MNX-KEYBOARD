@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Converts NativeActivity input into platform-neutral touches, keys and back.
 
 use crate::input::{Key, Phase, Touch};

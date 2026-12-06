@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Shared bilinear clamp-to-edge sampler.
 
 use crate::error::{GlassError, GlassResult};

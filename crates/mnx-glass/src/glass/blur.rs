@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Fullscreen offscreen passes: the scene, then the blur pyramid down and back up.
 
 use crate::glass::{pipelines::Pipelines, targets::Targets, MAX_LEVELS};

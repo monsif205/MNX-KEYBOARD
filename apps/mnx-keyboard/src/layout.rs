@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Key tables: which keys each layer has, how wide they are, what they type.
 //! Pure data. Widths are weights: a row's keys share the row width by weight,
 //! rows with a smaller total are centred (the iOS look of the A-row).
