@@ -1,0 +1,10 @@
+0029 - Colour themes, video fix, emoji reset
+
+- Video was frozen: MediaMetadataRetriever.OPTION_CLOSEST_SYNC snaps to key frames, so most of the
+  30 frames were the same picture. Now OPTION_CLOSEST (exact frame, slower to save, still in a thread).
+- Colour themes from the palette references: Settings.accent 0 Mint, 1 Apple blue, 2 Midnight neon,
+  3 Glacier, 4 Aqua. Palette::themed() sets button colour, ink and the aurora colours; background
+  stays AMOLED black. Look page has a Colours card with five swatches.
+- Board::start_input resets the emoji panel, so the keyboard opens on letters after leaving the
+  app or entering another field (it used to reopen on emoji).
+Not verified on the device: video motion (Kotlin, CI build).

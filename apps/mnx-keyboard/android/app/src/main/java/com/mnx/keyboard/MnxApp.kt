@@ -228,7 +228,7 @@ class MnxApp : Activity(), SurfaceHolder.Callback, View.OnTouchListener {
                 val bytes = ByteArray(w * h * 4)
                 for (n in 0 until count) {
                     val at = if (span > 0) span * n / count else 0L
-                    val src = r.getFrameAtTime(at, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: throw IllegalStateException("frame")
+                    val src = r.getFrameAtTime(at, android.media.MediaMetadataRetriever.OPTION_CLOSEST) ?: throw IllegalStateException("frame")
                     val want = w.toFloat() / h
                     val have = src.width.toFloat() / src.height
                     val cw = if (have > want) (src.height * want).toInt() else src.width

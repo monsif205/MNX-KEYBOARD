@@ -66,6 +66,27 @@ impl Palette {
         Self::dark().without_backdrop()
     }
 
+    /// Colour theme (see `Settings::accent`): button colour and the colours of the aurora.
+    pub fn themed(mut self, t: u8) -> Self {
+        // (accent, ink on accent, two aurora colours in linear light)
+        let (a, ink, c1, c2): ([f32; 3], [f32; 3], [f32; 3], [f32; 3]) = match t {
+            1 => ([0.0, 0.48, 1.0], [1.0; 3], [0.0, 0.20, 1.0], [0.55, 0.62, 0.75]),
+            2 => ([0.13, 0.83, 0.93], [0.0, 0.08, 0.10], [0.20, 0.04, 0.85], [0.02, 0.65, 0.85]),
+            3 => ([0.36, 0.69, 0.98], [0.0, 0.06, 0.14], [0.0, 0.18, 0.90], [0.10, 0.45, 0.95]),
+            4 => ([0.20, 0.86, 0.78], [0.0, 0.09, 0.08], [0.0, 0.40, 0.38], [0.03, 0.70, 0.60]),
+            _ => return self,
+        };
+        let light = self.text[0] < 0.5;
+        self.accent = if light { [a[0] * 0.82, a[1] * 0.82, a[2] * 0.82, 1.0] } else { [a[0], a[1], a[2], 1.0] };
+        self.accent_ink = if light { [1.0, 1.0, 1.0, 1.0] } else { [ink[0], ink[1], ink[2], 1.0] };
+        let b = &mut self.backdrop.blobs;
+        b[0].0 = c1;
+        b[1].0 = c2;
+        b[2].0 = c1;
+        b[3].0 = c2;
+        self
+    }
+
     pub fn without_backdrop(mut self) -> Self {
         self.backdrop = Backdrop { top: [0.0; 3], bottom: [0.0; 3], blobs: [([0.0; 3], 0.0); 4], dots: 0.0, streaks: 0.0, motion: 0.0 };
         self

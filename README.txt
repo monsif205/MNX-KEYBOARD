@@ -30,7 +30,8 @@ FEATURES
     - Logs: optional logs that you can send as a GitHub issue
 
 DESIGN GOALS
-  - About 50 MB of RAM at runtime (like a plain keyboard)
+  - About 50 MB of RAM at runtime (like a plain keyboard), tuned for the Samsung
+    Galaxy A06 (Mali-G52)
   - Rust for everything; Kotlin only for the few things Android only allows from Java
   - Original design: every file small, one job per file
 

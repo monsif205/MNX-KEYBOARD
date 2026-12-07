@@ -31,6 +31,8 @@ pub struct Settings {
     pub motion: bool,
     /// Keyboard background: 0 black (AMOLED), 1 aurora colours, 2 the chosen photo.
     pub bg: u8,
+    /// Colour theme: 0 Mint, 1 Apple blue, 2 Midnight neon, 3 Glacier, 4 Aqua.
+    pub accent: u8,
     /// How much the photo is darkened, 0..=100.
     pub wall_dim: u8,
     pub frost: u8,
@@ -40,7 +42,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, wall_dim: 30, frost: 90, bend: 50, shine: 50 }
+        Self { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, accent: 0, wall_dim: 30, frost: 90, bend: 50, shine: 50 }
     }
 }
 
@@ -49,7 +51,7 @@ struct State {
     value: Settings,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { dir: None, value: Settings { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, wall_dim: 30, frost: 90, bend: 50, shine: 50 } });
+static STATE: Mutex<State> = Mutex::new(State { dir: None, value: Settings { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, accent: 0, wall_dim: 30, frost: 90, bend: 50, shine: 50 } });
 
 fn parse(text: &str) -> Settings {
     let mut s = Settings::default();
@@ -69,6 +71,7 @@ fn parse(text: &str) -> Settings {
             "cache" => s.cache = on,
             "blur" => s.blur = on,
             "motion" => s.motion = on,
+            "accent" => s.accent = v.trim().parse().unwrap_or(0).min(4),
             "bg" => s.bg = v.trim().parse().unwrap_or(0).min(2),
             "wall_dim" => s.wall_dim = v.trim().parse().unwrap_or(30).min(100),
             "frost" => s.frost = v.trim().parse().unwrap_or(90).min(100),
@@ -86,7 +89,7 @@ fn render(s: &Settings) -> String {
         Theme::Dark => "dark",
         Theme::Light => "light",
     };
-    format!("theme={theme}\nhaptics={}\nlogs={}\ncache={}\nblur={}\nmotion={}\nbg={}\nwall_dim={}\nfrost={}\nbend={}\nshine={}\n", s.haptics as u8, s.logs as u8, s.cache as u8, s.blur as u8, s.motion as u8, s.bg, s.wall_dim, s.frost, s.bend, s.shine)
+    format!("theme={theme}\nhaptics={}\nlogs={}\ncache={}\nblur={}\nmotion={}\nbg={}\naccent={}\nwall_dim={}\nfrost={}\nbend={}\nshine={}\n", s.haptics as u8, s.logs as u8, s.cache as u8, s.blur as u8, s.motion as u8, s.bg, s.accent, s.wall_dim, s.frost, s.bend, s.shine)
 }
 
 /// Loads the settings from `dir` (defaults when absent) and remembers the folder.
@@ -131,7 +134,7 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let s = Settings { theme: Theme::Dark, haptics: false, logs: true, cache: false, blur: false, motion: false, bg: 2, wall_dim: 55, frost: 70, bend: 20, shine: 90 };
+        let s = Settings { theme: Theme::Dark, haptics: false, logs: true, cache: false, blur: false, motion: false, bg: 2, accent: 0, wall_dim: 55, frost: 70, bend: 20, shine: 90 };
         assert_eq!(parse(&render(&s)), s);
     }
 

@@ -90,6 +90,7 @@ impl Board {
         self.enter = enter;
         self.layer = if numeric { Layer::Symbols } else { Layer::Letters };
         self.shift = if wants_caps && self.auto_caps && !self.lang.is_arabic() { Shift::Once } else { Shift::Off };
+        self.emoji = false;
         self.prev_char = None;
         self.repeat_at = None;
         self.word.clear();

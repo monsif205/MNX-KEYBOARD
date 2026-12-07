@@ -682,6 +682,27 @@ impl SettingsApp {
         }
         y += card_h + 20.0 * u;
 
+        y = section(cx, pad, y, "Colours");
+        let th_h = 64.0 * u;
+        cx.card(Rect::new(pad, y, cw, th_h));
+        const SWATCH: [[f32; 4]; 5] = [[0.22, 0.95, 0.66, 1.0], [0.0, 0.48, 1.0, 1.0], [0.49, 0.23, 0.93, 1.0], [0.36, 0.69, 0.98, 1.0], [0.0, 0.70, 0.65, 1.0]];
+        let d = 34.0 * u;
+        let gap = (cw - 5.0 * d) / 6.0;
+        for (i, c) in SWATCH.iter().enumerate() {
+            let r = Rect::new(pad + gap + (d + gap) * i as f32, y + (th_h - d) * 0.5, d, d);
+            if cx.tapped(r) {
+                settings::update(|s| s.accent = i as u8);
+            }
+            let sr = cx.screen(r);
+            cx.scene.list.solid(sr, d * 0.5, *c);
+            if settings::get().accent as usize == i {
+                let ring = Rect::new(sr.x - 4.0 * u, sr.y - 4.0 * u, d + 8.0 * u, d + 8.0 * u);
+                cx.scene.list.solid(ring, (d + 8.0 * u) * 0.5, [cx.pal.text[0], cx.pal.text[1], cx.pal.text[2], 0.18]);
+                cx.scene.list.solid(sr, d * 0.5, *c);
+            }
+        }
+        y += th_h + 20.0 * u;
+
         y = section(cx, pad, y, "Background");
         let bg_h = 2.0 * ROW * u + 52.0 * u;
         cx.card(Rect::new(pad, y, cw, bg_h));

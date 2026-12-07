@@ -414,8 +414,8 @@ impl GlassApp for KeyboardApp {
         self.mode.step(dt);
         let see = crate::settings::see_through() && crate::settings::get().blur;
         let set = crate::settings::get();
-        let dark = if set.bg == 1 { Palette::dark() } else { Palette::dark_black() };
-        let light = if set.bg == 2 { Palette::light().without_backdrop() } else { Palette::light() };
+        let dark = if set.bg == 1 { Palette::dark() } else { Palette::dark_black() }.themed(set.accent);
+        let light = if set.bg == 2 { Palette::light().without_backdrop() } else { Palette::light() }.themed(set.accent);
         let pal = dark.mix(&light, self.mode.value.clamp(0.0, 1.0));
         let pal = if see { pal.without_backdrop() } else { pal };
         self.wall_update(input, scene, dt, set.bg == 2 && !see);
