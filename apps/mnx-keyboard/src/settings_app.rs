@@ -260,7 +260,7 @@ impl Ctx<'_> {
         m.radius = 20.0 * self.u;
         m.band = 12.0 * self.u;
         m.refraction = 8.0 * self.u;
-        m.blur = 0.85;
+        m.blur = 0.30;
         m
     }
 
@@ -447,8 +447,11 @@ impl GlassApp for SettingsApp {
         let pal = cx.pal;
 
         // floating tab bar above the page, and the toast above it
-        let mut bar_glass = pal.key_glass(bar_h, [pal.function[0], pal.function[1], pal.function[2], pal.function[3] * 0.9]);
-        bar_glass.blur = 0.9;
+        self.tabs.ink = [pal.text[0], pal.text[1], pal.text[2]];
+        let mut bar_glass = pal.key_glass(bar_h, [pal.letter[0], pal.letter[1], pal.letter[2], pal.letter[3]]);
+        bar_glass.blur = 0.28;
+        bar_glass.refraction = bar_h * 0.16;
+        bar_glass.specular = 1.0;
         self.tabs.draw(&mut cx.scene.list, bar_area, u, &bar_glass, pal.accent);
         if let Some((msg, t)) = &self.toast {
             let a = (*t / 0.4).clamp(0.0, 1.0);

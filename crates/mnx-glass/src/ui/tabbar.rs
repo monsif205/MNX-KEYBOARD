@@ -24,6 +24,8 @@ pub struct TabBar {
     lens: Lens,
     action_btn: Button,
     action_scale: Spring,
+    /// Colour of icons and labels that are not selected (white by default; dark on light glass).
+    pub ink: [f32; 3],
 }
 
 pub enum TabEvent {
@@ -34,7 +36,7 @@ pub enum TabEvent {
 
 impl TabBar {
     pub fn new(tabs: &'static [Tab], action: Icon) -> Self {
-        Self { tabs, action, selected: 0, grab: None, lens: Lens::new(0), action_btn: Button::default(), action_scale: Spring::snappy(1.0) }
+        Self { tabs, action, selected: 0, grab: None, lens: Lens::new(0), action_btn: Button::default(), action_scale: Spring::snappy(1.0), ink: [1.0; 3] }
     }
 
     pub fn height(u: f32) -> f32 {
@@ -92,18 +94,18 @@ impl TabBar {
     pub fn draw(&self, list: &mut DrawList, area: Rect, u: f32, bar: &GlassMaterial, accent: [f32; 4]) {
         let (pill, round) = Self::layout(area, u);
         let n = self.tabs.len();
-        let white = [1.0, 1.0, 1.0, 0.92];
+        let white = [self.ink[0], self.ink[1], self.ink[2], 0.92];
 
         list.shadow(pill.offset(0.0, 6.0 * u), pill.h * 0.5, 16.0 * u, 14.0 * u, [0.0, 0.0, 0.0, 0.40]);
-        list.glass(pill, &GlassMaterial { radius: pill.h * 0.5, band: pill.h * 0.42, ..*bar });
+        list.glass(pill, &GlassMaterial { radius: pill.h * 0.5, band: pill.h * 0.30, ..*bar });
 
         let lr = self.lens.rect(|i| Self::slot(pill, n, u, i), n);
         let lens = GlassMaterial {
             radius: lr.h * 0.5,
             band: lr.h * 0.5,
-            refraction: lr.h * 0.55,
+            refraction: lr.h * 0.22,
             blur: 0.0,
-            tint: [accent[0], accent[1], accent[2], 0.16],
+            tint: [self.ink[0], self.ink[1], self.ink[2], 0.09],
             adapt: 0.0,
             ..*bar
         };

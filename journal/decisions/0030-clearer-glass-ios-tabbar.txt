@@ -1,0 +1,9 @@
+0030 - Clearer glass and iOS-like tab bar
+
+- The glass looked hazy: key blur was 0.4+0.6*frost (0.94 at the saved frost 90) and cards/bar 0.85-0.9.
+  Now keys 0.04+0.30*frost, cards 0.30, bar 0.28, so the picture behind stays readable and the
+  bending at the edge shows (iOS glass is clear, not frosted).
+- Tab bar: pill band smaller, small refraction, bar tint from the key tint (darker in dark mode),
+  selected capsule is a light capsule (ink colour 9 percent) with little bending instead of an accent blob.
+- TabBar.ink: unselected icons/labels follow the theme; they were white on the light glass (invisible).
+Not compared with a real iPhone side by side; judged from the reference picture.
