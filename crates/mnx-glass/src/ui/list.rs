@@ -34,7 +34,7 @@ fn glass_instance(rect: Rect, m: &GlassMaterial, k: Kind) -> Instance {
         p0: [m.radius, kind(k), m.refraction, m.dispersion],
         p1: [m.blur, m.specular, m.saturation, m.band],
         p2: [m.border, m.edge_shade, m.adapt, m.zoom],
-        p3: [m.profile as u32 as f32, m.ior.max(1.0), m.blur_falloff.clamp(0.0, 1.0), 0.0],
+        p3: [m.profile as u32 as f32, m.ior.max(1.0), m.blur_falloff.clamp(0.0, 1.0), m.sheen.clamp(0.0, 1.0)],
     }
 }
 
@@ -139,6 +139,17 @@ impl DrawList {
     }
 
     /// Stroked vector icon filling the square `rect`.
+    /// Solid variant of an icon (the selected tab of an iOS bar).
+    pub fn icon_filled(&mut self, rect: Rect, icon: Icon, color: [f32; 4]) {
+        self.items.push(Instance {
+            rect: rect.to_array(),
+            color,
+            p0: [0.0, kind(Kind::Icon), 0.0, 0.0],
+            p2: [1.0, icon as u32 as f32, 0.0, 0.0],
+            ..Default::default()
+        });
+    }
+
     pub fn icon(&mut self, rect: Rect, icon: Icon, color: [f32; 4]) {
         self.items.push(Instance {
             rect: rect.to_array(),

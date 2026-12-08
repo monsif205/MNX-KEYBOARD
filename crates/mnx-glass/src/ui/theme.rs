@@ -2,7 +2,7 @@
 //! Theme: one place for the look every widget shares, so an app restyles all
 //! of them by changing a single value.
 
-use crate::glass::material::GlassMaterial;
+use crate::glass::material::{Appearance, GlassMaterial};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {
@@ -14,6 +14,9 @@ pub struct Theme {
     pub text: [f32; 4],
     pub text_dim: [f32; 4],
     pub shadow: [f32; 4],
+    /// Selected-item fill inside bars (lighter on dark glass, darker on light).
+    pub selection: [f32; 4],
+    pub appearance: Appearance,
     /// Layout unit in pixels (screen width / 360).
     pub u: f32,
 }
@@ -34,8 +37,21 @@ impl Theme {
             text: [1.0, 1.0, 1.0, 0.94],
             text_dim: [0.88, 0.90, 1.0, 0.66],
             shadow: [0.0, 0.0, 0.0, 0.42],
+            selection: [1.0, 1.0, 1.0, 0.2],
+            appearance: Appearance::Dark,
             u,
         }
+    }
+
+    /// iOS system look: the glass, ink and selection colours of one appearance.
+    pub fn ios(appearance: Appearance, u: f32) -> Self {
+        let chrome = GlassMaterial::appearance(appearance);
+        let glass = GlassMaterial { sheen: 0.0, border: 0.25, ..chrome };
+        let (text, dim, selection) = match appearance {
+            Appearance::Light => ([0.04, 0.04, 0.05, 0.96], [0.04, 0.04, 0.05, 0.55], [0.0, 0.0, 0.0, 0.09]),
+            Appearance::Dark => ([1.0, 1.0, 1.0, 0.95], [0.9, 0.9, 1.0, 0.62], [1.0, 1.0, 1.0, 0.2]),
+        };
+        Self { glass, chrome, accent: [0.0, 0.48, 1.0, 1.0], text, text_dim: dim, shadow: [0.0, 0.0, 0.0, 0.35], selection, appearance, u }
     }
 
     /// Lens glass for a pill of height `h`: clear, strongly bent, tinted by the accent.

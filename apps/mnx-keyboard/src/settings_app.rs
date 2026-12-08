@@ -14,7 +14,7 @@ use crate::settings::{self, Theme};
 use crate::update::{self, State};
 use mnx_glass::anim::Spring;
 use mnx_glass::app::{FrameInput, GlassApp};
-use mnx_glass::glass::{GlassMaterial, SceneInput};
+use mnx_glass::glass::{Appearance, GlassMaterial, SceneInput};
 use mnx_glass::input::{Phase, Touch};
 use mnx_glass::text::{Align, TextStyle, TextSystem};
 use mnx_glass::ui::{Icon, Rect, Scroll, Segmented, Slider, Tab, TabBar, TabEvent, Toggle};
@@ -79,7 +79,7 @@ impl SettingsApp {
             enabled: host.ime_enabled(),
             selected: host.ime_selected(),
             host,
-            tabs: TabBar::new(TABS, Icon::Globe),
+            tabs: TabBar::new(TABS),
             scrolls: Default::default(),
             heights: [1000.0; 4],
             mode: Spring::new(0.0, 160.0, 20.0),
@@ -264,11 +264,13 @@ impl Ctx<'_> {
         m
     }
 
+    /// Grouped-list cell as in iOS: a solid rounded block (secondarySystemGroupedBackground),
+    /// #1C1C1E on dark and white on light. Glass is kept for the bar and the controls.
     fn card(&mut self, r: Rect) {
         let s = self.screen(r);
-        let m = self.card_glass(r.h);
-        self.scene.list.shadow(s.offset(0.0, 3.0 * self.u), 20.0 * self.u, 10.0 * self.u, 8.0 * self.u, self.pal.shadow);
-        self.scene.list.glass(s, &m);
+        let k = if self.pal.text[0] > 0.5 { 0.0 } else { 1.0 };
+        let c = 0.0116 + (1.0 - 0.0116) * k;
+        self.scene.list.solid(s, 22.0 * self.u, [c, c, c * 1.02, 1.0]);
     }
 
     fn text(&mut self, r: Rect, px: f32, color: [f32; 4], align: Align, s: &str) {
@@ -362,7 +364,14 @@ impl GlassApp for SettingsApp {
             self.host.bars(light);
         }
         let k = self.mode.value.clamp(0.0, 1.0);
-        let pal = Palette::dark_black().mix(&Palette::light(), k).drifting(if set.motion { 1.8 } else { 0.0 });
+        let mut pal = Palette::dark_black().themed(set.accent).mix(&Palette::light().themed(set.accent), k);
+        // Apple grouped style: flat page colour (black / systemGroupedBackground), no aurora
+        let page = [0.0 + 0.887 * k, 0.0 + 0.887 * k, 0.0 + 0.93 * k];
+        pal.backdrop.top = page;
+        pal.backdrop.bottom = page;
+        pal.backdrop.blobs = [([0.0; 3], 0.0); 4];
+        pal.backdrop.dots = 0.0;
+        pal.backdrop.streaks = 0.0;
 
         // keep state that other threads or the system change
         let now = self.updates.lock().map(|g| g.clone()).unwrap_or(State::Idle);
@@ -401,10 +410,9 @@ impl GlassApp for SettingsApp {
         let cw = w - 2.0 * pad;
         // the floating bar: its position, and the part of the screen the page may use
         let bar_h = TabBar::height(u);
-        let bar_area = Rect::new(pad, h - bar_h - 20.0 * u, cw, bar_h);
+        let bar_area = TabBar::place(w, h, u);
         let before = self.tabs.selected;
-        match self.tabs.update(input.touches, bar_area, u, dt) {
-            TabEvent::Action => self.host.show_ime_picker(),
+        match self.tabs.update(input.touches, bar_area, dt) {
             TabEvent::Selected(i) => {
                 if i == LOGS && before != LOGS {
                     self.load_log();
@@ -447,12 +455,10 @@ impl GlassApp for SettingsApp {
         let pal = cx.pal;
 
         // floating tab bar above the page, and the toast above it
-        self.tabs.ink = [pal.text[0], pal.text[1], pal.text[2]];
-        let mut bar_glass = pal.key_glass(bar_h, [pal.letter[0], pal.letter[1], pal.letter[2], pal.letter[3]]);
-        bar_glass.blur = 0.28;
-        bar_glass.refraction = bar_h * 0.16;
-        bar_glass.specular = 1.0;
-        self.tabs.draw(&mut cx.scene.list, bar_area, u, &bar_glass, pal.accent);
+        // the bar uses the library's iOS glass: milky and bright on light, smoky on dark
+        let look = if k > 0.5 { Appearance::Light } else { Appearance::Dark };
+        let bar_glass = GlassMaterial::appearance(look);
+        self.tabs.draw(&mut cx.scene.list, bar_area, u, &bar_glass);
         if let Some((msg, t)) = &self.toast {
             let a = (*t / 0.4).clamp(0.0, 1.0);
             let r = Rect::new(pad + 16.0 * u, bar_area.y - 52.0 * u, cw - 32.0 * u, 38.0 * u);
@@ -721,10 +727,9 @@ impl SettingsApp {
         let mut track = cx.pal.key_glass(seg.h, [cx.pal.function[0], cx.pal.function[1], cx.pal.function[2], 0.45]);
         track.blur = 0.5;
         self.bgseg.draw(&mut cx.scene.list, seg_s, u, &track, text);
-        let r = Self::row(cx, pad, cw, y, 1, "Photo");
+        let r = Self::row(cx, pad, cw, y, 1, if mnx_wall_exists(&self.host.data_dir()) { "Photo saved" } else { "No photo" });
         let have = mnx_wall_exists(&self.host.data_dir());
-        cx.text(Rect::new(r.x, r.y, r.w - 250.0 * u, r.h), 14.0, dim, Align::Right, if have { "Saved" } else { "None" });
-        if Self::pill_at(cx, r, 100.0, 130.0, "Photo / video", false) {
+                if Self::pill_at(cx, r, 100.0, 130.0, "Photo / video", false) {
             self.picking = Some(crate::wallpaper::stamp(&self.host.data_dir()));
             self.host.pick_wallpaper();
         }

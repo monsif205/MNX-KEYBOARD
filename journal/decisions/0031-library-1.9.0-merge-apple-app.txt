@@ -1,0 +1,19 @@
+0031 - Library 1.9.0 merged, app redesigned in Apple style
+
+Library (user's mnx-glass-lib 1.9.0, journal 0013-0015 there) ported by hand because the two
+copies had diverged (this repo has Backdrop, GlassConfig, atlas ids, emoji, see-through):
+- glass/material.rs: field sheen, enum Appearance, GlassMaterial::ios_light / ios_dark /
+  appearance / is_light.
+- shaders/ui.wgsl: sheen, inner gloss, studio reflection, spectral rim glints, thick rim,
+  icon_filled (selected tab), icon stroke 0.115, shade_glass gets the vertical position.
+  Arrow icon is id 15 here (his id 8 is the keyboard's Shift in this repo).
+- ui/list.rs sheen in p3.w and icon_filled; ui/theme.rs (Theme::ios), ui/tabbar.rs (one wide
+  pill, icon tabs, filled selected icon, no round button), ui/magnifier.rs, ui/slide.rs copied.
+- Not taken: demo scene backdrop uniform (conflicts with this repo's backdrop block), demo app.
+App
+- Tab bar uses GlassMaterial::appearance(Dark/Light). The keyboard picker is only on Home.
+- Cards are solid grouped cells (#1C1C1E / white, radius 22) on a flat page (black / #F2F2F7),
+  accent default Apple blue, frost default 35. Glass stays on bar, controls and keys.
+Video: 45 frames at 15 per second (was 30 at 10): the choppy look came from the low rate.
+Keys: sheen 0.30*shine and rim 0.9.
+Not verified on the device: video smoothness, haze after the change, tab bar touch feel.

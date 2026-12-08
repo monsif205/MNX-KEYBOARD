@@ -210,8 +210,8 @@ class MnxApp : Activity(), SurfaceHolder.Callback, View.OnTouchListener {
     private fun saveVideo(uri: android.net.Uri) {
         val w = 256
         val h = 200
-        val count = 30
-        val fps = 10
+        val count = 45
+        val fps = 15
         val r = android.media.MediaMetadataRetriever()
         try {
             r.setDataSource(this, uri)

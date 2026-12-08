@@ -19,4 +19,5 @@ pub enum Icon {
     CapsLock = 12,
     Smile = 13,
     Clipboard = 14,
+    Arrow = 15,
 }

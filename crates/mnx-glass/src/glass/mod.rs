@@ -18,7 +18,7 @@ pub mod uniforms;
 pub use atlas::{Atlas, Uv};
 pub use backdrop::Backdrop;
 pub use config::GlassConfig;
-pub use material::{GlassMaterial, Profile};
+pub use material::{Appearance, GlassMaterial, Profile};
 pub use photo::PhotoSlot;
 pub use renderer::GlassRenderer;
 pub use scene::{Layer, SceneInput};

@@ -42,7 +42,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, accent: 0, wall_dim: 30, frost: 90, bend: 50, shine: 50 }
+        Self { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, accent: 1, wall_dim: 30, frost: 35, bend: 50, shine: 50 }
     }
 }
 
@@ -51,7 +51,7 @@ struct State {
     value: Settings,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { dir: None, value: Settings { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, accent: 0, wall_dim: 30, frost: 90, bend: 50, shine: 50 } });
+static STATE: Mutex<State> = Mutex::new(State { dir: None, value: Settings { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, accent: 1, wall_dim: 30, frost: 35, bend: 50, shine: 50 } });
 
 fn parse(text: &str) -> Settings {
     let mut s = Settings::default();
@@ -74,7 +74,7 @@ fn parse(text: &str) -> Settings {
             "accent" => s.accent = v.trim().parse().unwrap_or(0).min(4),
             "bg" => s.bg = v.trim().parse().unwrap_or(0).min(2),
             "wall_dim" => s.wall_dim = v.trim().parse().unwrap_or(30).min(100),
-            "frost" => s.frost = v.trim().parse().unwrap_or(90).min(100),
+            "frost" => s.frost = v.trim().parse().unwrap_or(35).min(100),
             "bend" => s.bend = v.trim().parse().unwrap_or(50).min(100),
             "shine" => s.shine = v.trim().parse().unwrap_or(50).min(100),
             _ => {}

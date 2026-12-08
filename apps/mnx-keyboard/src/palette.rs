@@ -107,6 +107,6 @@ impl Palette {
     pub fn key_glass(&self, h: f32, tint: [f32; 4]) -> GlassMaterial {
         let s = crate::settings::get();
         let (frost, bend, shine) = (s.frost as f32 / 100.0, s.bend as f32 / 100.0, s.shine as f32 / 100.0);
-        GlassMaterial { radius: h * 0.30, band: h * (0.05 + 0.10 * bend), refraction: h * 0.10 * bend, dispersion: 0.025, blur: 0.04 + 0.30 * frost, specular: 0.9 * shine, saturation: 1.35, tint, border: 0.75, edge_shade: 0.0, adapt: 0.0, profile: Profile::Squircle, ..GlassMaterial::default() }
+        GlassMaterial { radius: h * 0.30, band: h * (0.05 + 0.10 * bend), refraction: h * 0.10 * bend, dispersion: 0.025, blur: 0.04 + 0.30 * frost, specular: 0.9 * shine, saturation: 1.35, tint, border: 0.9, edge_shade: 0.0, adapt: 0.0, profile: Profile::Squircle, sheen: 0.30 * shine, ..GlassMaterial::default() }
     }
 }

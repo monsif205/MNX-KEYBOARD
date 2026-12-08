@@ -45,6 +45,8 @@ pub struct GlassMaterial {
     pub ior: f32,
     /// 0..1, frost rises toward the middle while the rim stays clear.
     pub blur_falloff: f32,
+    /// 0..1, soft vertical light across the upper part of the glass (iOS bars).
+    pub sheen: f32,
 }
 
 impl Default for GlassMaterial {
@@ -65,8 +67,17 @@ impl Default for GlassMaterial {
             profile: Profile::Squircle,
             ior: 1.5,
             blur_falloff: 0.0,
+            sheen: 0.0,
         }
     }
+}
+
+/// System look. Light glass is milky and bright, dark glass is smoky.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Appearance {
+    #[default]
+    Dark,
+    Light,
 }
 
 impl GlassMaterial {
@@ -113,5 +124,54 @@ impl GlassMaterial {
         self.tint[3] = self.tint[3].max(0.10);
         self.adapt = 0.6;
         self
+    }
+
+    /// iOS light bar: bright milky glass that takes the colour behind it,
+    /// light pouring from the top, thick white rim.
+    pub fn ios_light() -> Self {
+        Self {
+            blur: 0.3,
+            refraction: 26.0,
+            dispersion: 0.12,
+            saturation: 1.9,
+            specular: 1.2,
+            tint: [1.0, 1.0, 1.0, 0.40],
+            border: 0.7,
+            edge_shade: 0.0,
+            adapt: 0.0,
+            sheen: 0.85,
+            blur_falloff: 0.0,
+            ..Self::default()
+        }
+    }
+
+    /// iOS dark bar: smoky glass, light grey rim, content shows through.
+    pub fn ios_dark() -> Self {
+        Self {
+            blur: 0.24,
+            refraction: 30.0,
+            dispersion: 0.1,
+            saturation: 1.15,
+            specular: 1.0,
+            tint: [0.03, 0.035, 0.05, 0.50],
+            border: 0.55,
+            edge_shade: 0.4,
+            adapt: 0.0,
+            sheen: 0.18,
+            ..Self::default()
+        }
+    }
+
+    pub fn appearance(a: Appearance) -> Self {
+        match a {
+            Appearance::Light => Self::ios_light(),
+            Appearance::Dark => Self::ios_dark(),
+        }
+    }
+
+    /// True when the tint makes this glass bright (dark ink reads best on it).
+    pub fn is_light(&self) -> bool {
+        let l = 0.299 * self.tint[0] + 0.587 * self.tint[1] + 0.114 * self.tint[2];
+        l * self.tint[3] + 0.0 > 0.2
     }
 }
