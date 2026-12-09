@@ -12,7 +12,7 @@ use crate::layout::alts;
 use crate::sink::{Action, Menu, Sink};
 use mnx_glass::anim::Spring;
 use mnx_glass::app::{FrameInput, GlassApp};
-use mnx_glass::glass::SceneInput;
+use mnx_glass::glass::{GlassFx, QualityGovernor, SceneInput};
 use mnx_glass::input::Phase;
 use mnx_glass::platform::Haptic;
 use mnx_glass::text::{Align, TextStyle};
@@ -65,6 +65,9 @@ pub struct KeyboardApp {
     sugg_key: (String, String, bool, bool),
     sugg: Vec<String>,
     settle: f32,
+    /// Live glass tuning: a touch bends and shines the keys a little more; the governor sheds costly terms on a slow GPU.
+    fx: GlassFx,
+    gov: QualityGovernor,
     /// Flash of the three bar cells after a tap (1 → 0).
     bar_flash: [f32; 3],
     /// Fading slide trail: (x, y, age).
@@ -107,6 +110,8 @@ impl KeyboardApp {
             sugg_key: (String::new(), String::new(), false, false),
             sugg: Vec::new(),
             settle: SETTLE,
+            fx: GlassFx::default(),
+            gov: QualityGovernor::default(),
             bar_flash: [0.0; 3],
             trail: [(0.0, 0.0, 9.0); TRAIL],
             trail_head: 0,
@@ -228,8 +233,8 @@ impl KeyboardApp {
     /// The bar above the keys: three word suggestions, or Paste | Select all | Copy when there are none.
     fn draw_bar(&mut self, scene: &mut SceneInput, pal: &Palette, w: f32, strip: f32, u: f32, dt: f32) {
         let ar = self.board.lang.is_arabic();
-        let letters = self.board.layer == crate::layout::Layer::Letters;
-        let key = (self.board.prev_word.clone(), self.board.word.clone(), letters, ar);
+        let letters = self.board.layer == crate::layout::Layer::Letters && !self.board.field.no_predict();
+        let key = (self.board.ctx(), self.board.word.clone(), letters, ar);
         if key != self.sugg_key {
             self.sugg = if letters { self.board.pred.suggest(&key.0, &key.1, ar) } else { Vec::new() };
             self.sugg_key = key;
@@ -425,6 +430,13 @@ impl GlassApp for KeyboardApp {
         scene.uniforms.time = [0.0, dt, 1.0, 0.0];
         scene.uniforms.light = [-0.5, -0.85, 1.0, 0.0];
         pal.backdrop.apply(&mut scene.uniforms);
+        let touching = !input.touches.is_empty() || self.pointers.iter().any(|p| p.is_some());
+        self.gov.update(input.stats.gpu_ms.unwrap_or(dt * 1000.0), dt);
+        let goal = if touching { GlassFx { refraction: 1.25, blur: 1.0, reflection: 1.3, dispersion: 1.2 } } else { GlassFx::default() };
+        self.fx.ease_to(goal, 14.0, dt);
+        let mut fx = self.fx;
+        self.gov.limit_fx(&mut fx);
+        fx.apply(&mut scene.uniforms);
         scene.uniforms.time[3] = if see { 1.0 } else { 0.0 };
         scene.uniforms.begin_group(0.0);
 
@@ -544,6 +556,7 @@ impl GlassApp for KeyboardApp {
 
     fn animating(&self) -> bool {
         self.settle > 0.0
+            || !self.fx.settled(GlassFx::default())
             || (self.wall_on && self.wall_meta.is_some_and(|m| m.frames > 1))
             || self.pointers.iter().any(|p| p.is_some())
             || self.trail_live

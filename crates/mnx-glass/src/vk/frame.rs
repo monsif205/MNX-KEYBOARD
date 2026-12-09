@@ -43,6 +43,10 @@ fn end(device: &Device, cmd: vk::CommandBuffer) -> GlassResult<()> {
 
 impl Gpu {
     pub fn render(&mut self, recorder: &mut dyn FrameRecorder, window_size: (u32, u32)) -> GlassResult<()> {
+        if self.seen_size != (0, 0) && self.seen_size != window_size {
+            self.needs_rebuild = true;
+        }
+        self.seen_size = window_size;
         if self.needs_rebuild {
             self.rebuild_swapchain(window_size)?;
             return recorder.swapchain_changed(&self.core, &self.swapchain);

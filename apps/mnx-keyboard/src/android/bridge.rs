@@ -162,7 +162,7 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeStart<'a>(mut env: Env
         };
         let ic = env.call_method(&service, jni_str!("getCurrentInputConnection"), jni_sig!("()Landroid/view/inputmethod/InputConnection;"), &[])?.l()?;
         let caps = if ic.is_null() { 0 } else { env.call_method(&ic, jni_str!("getCursorCapsMode"), jni_sig!("(I)I"), &[JValue::Int(input)])?.i()? };
-        let class = input & 0xf; // TYPE_CLASS_NUMBER 2, TYPE_CLASS_PHONE 3
+        let field = crate::field::Field::from_input_type(input);
         let dark = dark_flag(env, &service)?;
         if let Ok(g) = HOST.lock() {
             if let Some(h) = g.as_ref() {
@@ -170,7 +170,7 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeStart<'a>(mut env: Env
                 h.dark.store(dark, Ordering::Relaxed);
             }
         }
-        send(Msg::Start { enter: kind, caps: caps != 0, numeric: class == 2 || class == 3 });
+        send(Msg::Start { enter: kind, caps: caps != 0, field });
         send(Msg::Visible(true));
         Ok(())
     });

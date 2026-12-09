@@ -3,6 +3,8 @@
 
 pub mod atlas;
 pub mod backdrop;
+pub mod fx;
+pub mod governor;
 pub mod blur;
 pub mod compose;
 pub mod config;
@@ -17,6 +19,8 @@ pub mod uniforms;
 
 pub use atlas::{Atlas, Uv};
 pub use backdrop::Backdrop;
+pub use fx::GlassFx;
+pub use governor::QualityGovernor;
 pub use config::GlassConfig;
 pub use material::{Appearance, GlassMaterial, Profile};
 pub use photo::PhotoSlot;

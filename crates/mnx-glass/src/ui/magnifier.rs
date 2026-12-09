@@ -70,13 +70,20 @@ impl Magnifier {
         let k = self.swell.value;
         let sw = Rect::new(base.x - base.w * (k - 1.0) * 0.5, base.y - base.h * (k - 1.0) * 0.5, base.w * k, base.h * k);
         let r = self.jelly.apply(sw);
+        draw_lens(list, u, r, self.zoom);
+    }
+}
+
+/// The clear magnifying lens look, in `r` (a circle or squashed circle).
+pub fn draw_lens(list: &mut DrawList, u: f32, r: Rect, zoom: f32) {
+    {
         let rad = r.w.min(r.h) * 0.5;
         list.glass_shadow(r, rad, 26.0 * u, (0.0, 16.0 * u), 0.55, 1.0);
         let m = GlassMaterial {
             radius: rad,
             band: rad * 0.55,
             refraction: rad * 0.95,
-            zoom: self.zoom,
+            zoom,
             blur: 0.0,
             dispersion: 0.55,
             specular: 1.7,

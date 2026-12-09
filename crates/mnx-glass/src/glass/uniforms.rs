@@ -4,7 +4,7 @@
 pub const MAX_SHAPES: usize = 16;
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct FrameUniforms {
     /// width, height, 1/width, 1/height
     pub screen: [f32; 4],
@@ -24,6 +24,8 @@ pub struct FrameUniforms {
     pub light2: [f32; 4],
     /// press ripple: x, y px, ring radius px, strength
     pub ripple: [f32; 4],
+    /// live multipliers (see `GlassFx`): refraction, blur, reflection, dispersion
+    pub fx: [f32; 4],
     /// backdrop palette, written by `Backdrop::apply` (all zero = original demo scene):
     /// [0] top rgb + 1, [1] bottom rgb + dots, [2..6] blob rgb + strength, [6] streaks, motion
     pub back: [[f32; 4]; BACK_VEC4S],
@@ -31,6 +33,24 @@ pub struct FrameUniforms {
 
 /// Size of the backdrop block in vec4s.
 pub const BACK_VEC4S: usize = 7;
+
+impl Default for FrameUniforms {
+    fn default() -> Self {
+        Self {
+            screen: [0.0; 4],
+            time: [0.0; 4],
+            light: [0.0; 4],
+            liquid: [0.0; 4],
+            touch: [0.0; 4],
+            shapes: [[0.0; 4]; MAX_SHAPES],
+            shape_info: [[0.0; 4]; MAX_SHAPES],
+            light2: [0.0; 4],
+            ripple: [0.0; 4],
+            fx: [1.0; 4],
+            back: [[0.0; 4]; BACK_VEC4S],
+        }
+    }
+}
 
 impl FrameUniforms {
     pub fn set_screen(&mut self, w: u32, h: u32) {

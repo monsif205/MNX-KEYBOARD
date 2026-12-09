@@ -52,9 +52,15 @@ pub struct Board {
     pub emoji: bool,
     /// The word typed before it (lower case), for next-word prediction.
     pub prev_word: String,
+    /// The one before that (for triples).
+    pub prev2_word: String,
+    /// The word being finished was picked from the bar.
+    picked: bool,
     pub pred: crate::predict::Predictor,
     /// Languages the globe key cycles through.
     pub langs: Vec<Lang>,
+    /// The field in front: password-like fields are never learned from.
+    pub field: crate::field::Field,
 }
 
 impl Default for Board {
@@ -74,8 +80,11 @@ impl Default for Board {
             word: String::new(),
             emoji: false,
             prev_word: String::new(),
+            prev2_word: String::new(),
+            picked: false,
             pred: crate::predict::Predictor::new(),
             langs: vec![Lang::En, Lang::Ar],
+            field: crate::field::Field::default(),
         }
     }
 }
@@ -86,15 +95,23 @@ impl Board {
     }
 
     /// A new text field got the keyboard. `wants_caps`: it asked for a capital first (sentence start).
-    pub fn start_input(&mut self, enter: Enter, wants_caps: bool, numeric: bool) {
+    pub fn start_input(&mut self, enter: Enter, wants_caps: bool, field: crate::field::Field) {
+        use crate::field::Pad;
         self.enter = enter;
-        self.layer = if numeric { Layer::Symbols } else { Layer::Letters };
-        self.shift = if wants_caps && self.auto_caps && !self.lang.is_arabic() { Shift::Once } else { Shift::Off };
+        self.field = field;
+        self.layer = match field.pad {
+            Pad::Text => Layer::Letters,
+            Pad::Number => Layer::NumPad,
+            Pad::Phone => Layer::PhonePad,
+            Pad::Date => Layer::DatePad,
+        };
+        self.shift = if wants_caps && self.auto_caps && !self.lang.is_arabic() && !field.private { Shift::Once } else { Shift::Off };
         self.emoji = false;
         self.prev_char = None;
         self.repeat_at = None;
         self.word.clear();
         self.prev_word.clear();
+        self.prev2_word.clear();
         self.pred.save();
     }
 
@@ -105,10 +122,30 @@ impl Board {
         self.prev_char = None;
     }
 
+    /// The last two finished words, "p2 p1" (or just "p1").
+    pub fn ctx(&self) -> String {
+        if self.prev2_word.is_empty() {
+            self.prev_word.clone()
+        } else {
+            format!("{} {}", self.prev2_word, self.prev_word)
+        }
+    }
+
     /// A word ended (space, enter, punctuation): learn it and remember it as the previous word.
     fn finish_word(&mut self) {
+        if self.field.no_predict() {
+            self.word.clear();
+            return;
+        }
         if !self.word.is_empty() {
-            self.pred.learn(&self.prev_word, &self.word);
+            let ctx = self.ctx();
+            if self.picked {
+                self.pred.accepted(&ctx, &self.word);
+            } else {
+                self.pred.learn(&ctx, &self.word);
+            }
+            self.picked = false;
+            self.prev2_word = std::mem::take(&mut self.prev_word);
             self.prev_word = self.word.to_lowercase();
             self.word.clear();
         }
@@ -129,6 +166,7 @@ impl Board {
         }
         out.send(Action::Commit(format!("{text} ")));
         self.word = text;
+        self.picked = true;
         self.finish_word();
         self.prev_char = Some(' ');
     }
@@ -193,7 +231,7 @@ impl Board {
             }
             Kind::Space => {
                 self.finish_word();
-                if self.clock - self.last_space < DOUBLE_SPACE && self.prev_char == Some(' ') && !self.lang.is_arabic() {
+                if self.clock - self.last_space < DOUBLE_SPACE && self.prev_char == Some(' ') && !self.lang.is_arabic() && !self.field.no_predict() {
                     // ". " replaces the two spaces
                     out.send(Action::Backspace);
                     out.send(Action::Commit(". ".into()));
@@ -211,6 +249,7 @@ impl Board {
             Kind::Enter => {
                 self.finish_word();
                 self.prev_word.clear();
+        self.prev2_word.clear();
                 out.send(Action::Enter);
                 self.prev_char = None;
                 if self.enter == Enter::NewLine && self.auto_caps && !self.lang.is_arabic() {
@@ -230,6 +269,9 @@ impl Board {
                 self.last_shift_tap = self.clock;
             }
             Kind::Symbols => {
+                if matches!(self.layer, Layer::NumPad | Layer::PhonePad | Layer::DatePad) {
+                    return;
+                }
                 self.layer = if self.layer == Layer::Letters { Layer::Symbols } else { Layer::Letters };
             }
             Kind::MoreSymbols => {
@@ -240,6 +282,9 @@ impl Board {
             }
             Kind::Globe => {
                 self.word.clear();
+                if matches!(self.layer, Layer::NumPad | Layer::PhonePad | Layer::DatePad) {
+                    return;
+                }
                 if self.langs.len() > 1 {
                     let i = self.langs.iter().position(|&l| l == self.lang).unwrap_or(0);
                     self.lang = self.langs[(i + 1) % self.langs.len()];
@@ -261,7 +306,7 @@ impl Board {
             }
         }
         self.prev_char = last;
-        if text.chars().all(|c| c.is_alphabetic() || ('\u{064B}'..='\u{0652}').contains(&c)) && self.layer == Layer::Letters {
+        if !self.field.no_predict() && text.chars().all(|c| c.is_alphabetic() || ('\u{064B}'..='\u{0652}').contains(&c)) && self.layer == Layer::Letters {
             self.word.push_str(text);
         } else {
             self.finish_word();

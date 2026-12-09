@@ -31,6 +31,8 @@ pub struct Gpu {
     pub(crate) sync: FrameSync,
     pub(crate) frame: usize,
     pub(crate) needs_rebuild: bool,
+    /// Window size of the last frame: a change (rotation, split screen) rebuilds the swapchain even when the driver says nothing.
+    pub(crate) seen_size: (u32, u32),
 }
 
 impl Gpu {
@@ -90,6 +92,7 @@ impl Gpu {
             sync,
             frame: 0,
             needs_rebuild: false,
+            seen_size: (0, 0),
         })
     }
 

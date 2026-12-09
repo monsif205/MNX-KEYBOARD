@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
+use mnx_keyboard::field::Field;
 use mnx_keyboard::board::{Board, Enter, Shift};
 use mnx_keyboard::layout::{Kind, Lang, Layer};
 use mnx_keyboard::sink::{Action, Recorder};
@@ -44,11 +45,11 @@ fn double_space_makes_period_and_capital() {
 #[test]
 fn start_input_capitalises_sentence_start() {
     let mut b = Board::default();
-    b.start_input(Enter::Send, true, false);
+    b.start_input(Enter::Send, true, Field::default());
     assert_eq!(b.shift, Shift::Once);
     assert_eq!(b.label(Kind::Enter), "send");
-    b.start_input(Enter::NewLine, false, true);
-    assert_eq!(b.layer, Layer::Symbols);
+    b.start_input(Enter::NewLine, false, Field::from_input_type(2));
+    assert_eq!(b.layer, Layer::NumPad);
 }
 
 #[test]
@@ -97,4 +98,30 @@ fn symbol_layers_toggle() {
     assert_eq!(b.layer, Layer::Symbols);
     b.press(Kind::Symbols, &mut r);
     assert_eq!(b.layer, Layer::Letters);
+}
+
+#[test]
+fn number_field_has_no_way_out_of_digits() {
+    let (mut b, mut r) = (Board::default(), Recorder::default());
+    b.start_input(Enter::Done, false, Field::from_input_type(3));
+    assert_eq!(b.layer, Layer::PhonePad);
+    b.press(Kind::Symbols, &mut r);
+    b.press(Kind::Globe, &mut r);
+    assert_eq!(b.layer, Layer::PhonePad);
+}
+
+#[test]
+fn password_field_learns_nothing_and_keeps_text_plain() {
+    let (mut b, mut r) = (Board::default(), Recorder::default());
+    b.start_input(Enter::Done, true, Field::from_input_type(0x81));
+    assert_eq!(b.shift, Shift::Off);
+    for s in ["h", "u", "n", "t", "e", "r"] {
+        ch(&mut b, &mut r, s);
+    }
+    assert!(b.word.is_empty());
+    b.press(Kind::Space, &mut r);
+    b.tick(0.1, false, &mut r);
+    b.press(Kind::Space, &mut r);
+    assert!(b.prev_word.is_empty());
+    assert!(!r.actions.contains(&Action::Commit(". ".into())));
 }

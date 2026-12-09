@@ -39,6 +39,10 @@ pub enum Layer {
     Letters,
     Symbols,
     MoreSymbols,
+    /// Number-only blocks, chosen by the field (no way back to letters).
+    NumPad,
+    PhonePad,
+    DatePad,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,6 +108,16 @@ const S2_1: Row = &[c("["), c("]"), c("{"), c("}"), c("#"), c("%"), c("^"), c("*
 const S2_2: Row = &[c("_"), c("\\"), c("|"), c("~"), c("<"), c(">"), c("€"), c("£"), c("¥"), c("•")];
 const S2_3: Row = &[k(Kind::MoreSymbols, 1.5), cw(".", 1.4), cw(",", 1.4), cw("?", 1.4), cw("!", 1.4), cw("'", 1.4), k(Kind::Backspace, 1.5)];
 
+const NP_1: Row = &[c("1"), c("2"), c("3"), k(Kind::Backspace, 1.0)];
+const NP_2: Row = &[c("4"), c("5"), c("6"), c(".")];
+const NP_3: Row = &[c("7"), c("8"), c("9"), c("-")];
+const NP_4: Row = &[cw("0", 2.0), k(Kind::Enter, 2.0)];
+const PP_2: Row = &[c("4"), c("5"), c("6"), c("+")];
+const PP_3: Row = &[c("7"), c("8"), c("9"), c("#")];
+const PP_4: Row = &[c("*"), c("0"), k(Kind::Enter, 2.0)];
+const DP_2: Row = &[c("4"), c("5"), c("6"), c("/")];
+const DP_3: Row = &[c("7"), c("8"), c("9"), c(":")];
+
 /// Rows of a layer in a language.
 pub fn rows(lang: Lang, layer: Layer) -> [Row; 4] {
     match (layer, lang) {
@@ -112,6 +126,9 @@ pub fn rows(lang: Lang, layer: Layer) -> [Row; 4] {
         (Layer::Symbols, Lang::En) => [S1_EN_1, S1_EN_2, S1_3_EN, SYM_4],
         (Layer::Symbols, Lang::Ar) => [S1_AR_1, S1_AR_2, S1_3, SYM_4],
         (Layer::MoreSymbols, _) => [S2_1, S2_2, S2_3, SYM_4],
+        (Layer::NumPad, _) => [NP_1, NP_2, NP_3, NP_4],
+        (Layer::PhonePad, _) => [NP_1, PP_2, PP_3, PP_4],
+        (Layer::DatePad, _) => [NP_1, DP_2, DP_3, NP_4],
     }
 }
 

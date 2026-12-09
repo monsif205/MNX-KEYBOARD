@@ -9,5 +9,5 @@ pub use crate::media::Source;
 pub use crate::text::{Align, TextStyle};
 pub use crate::stats::Stats;
 pub use crate::ui::{
-    Button, Cross, DrawList, Flex, Insets, Main, Size, Scroll, Viewer, ViewerEvent, Icon, Lens, Morph, MorphItem, Rect, Segmented, Sheet, Slider, Tab, TabBar, TabEvent, TextBuf, TextField, FieldEvent, Navigator, Theme, Toggle,
+    Button, Cross, DrawList, Flex, Insets, Main, Size, Scroll, Viewer, ViewerEvent, Icon, Lens, Morph, MorphItem, Rect, Segmented, Sheet, Slider, Tab, TabBar, TabEvent, TextBuf, TextField, FieldEvent, Navigator, Magnifier, PressLens, SlideToAct, Theme, Toggle,
 };

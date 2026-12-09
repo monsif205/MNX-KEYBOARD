@@ -11,6 +11,7 @@ struct Frame {
     shape_info: array<vec4<f32>, 16>,
     light2: vec4<f32>,
     ripple: vec4<f32>,
+    fx: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> f: Frame;
@@ -375,7 +376,7 @@ fn shade_glass(px: vec2<f32>, d: f32, n: vec2<f32>, coh: f32, tint: vec4<f32>, p
     let slope = profile_slope(s, prof) * coh;
     let bend = snell_bend(slope, ior);
     let zoom = n * d * clamp(p2.w, 0.0, 0.9);
-    var shift = (n * (p0.z * bend * 1.2) + zoom) * coh;
+    var shift = (n * (p0.z * f.fx.x * bend * 1.2) + zoom) * coh;
 
     // press ripple: a ring of bent light running out from the finger
     let rp = f.ripple;
@@ -388,9 +389,9 @@ fn shade_glass(px: vec2<f32>, d: f32, n: vec2<f32>, coh: f32, tint: vec4<f32>, p
         shift = shift + to / max(dist, 1e-3) * ring * band * 0.35;
     }
 
-    let disp = clamp(p0.w, 0.0, 1.0) * 0.6 * coh;
+    let disp = clamp(p0.w * f.fx.w, 0.0, 1.5) * 0.6 * coh;
     // frost rises toward the middle when falloff is set; the rim stays crisp
-    let blur = clamp(p1.x * (1.0 - p3.z * s * s) + p3.z * 0.35 * t * p1.x, 0.0, 1.0);
+    let blur = clamp((p1.x * (1.0 - p3.z * s * s) + p3.z * 0.35 * t * p1.x) * f.fx.y, 0.0, 1.0);
 
     var c: vec3<f32>;
     if (abs(bend) < 0.001 && p2.w < 0.001 && ring < 0.001) {
@@ -410,7 +411,7 @@ fn shade_glass(px: vec2<f32>, d: f32, n: vec2<f32>, coh: f32, tint: vec4<f32>, p
     let fres = pow(s, 3.0) * coh * (0.6 + 0.4 * clamp(abs(slope) * 0.25, 0.0, 1.0));
     if (fres > 0.01) {
         let outside = backdrop(px + n * band * 0.9, max(blur, 0.6));
-        c = mix(c, outside * 1.08 + vec3<f32>(0.02), fres * 0.45 * clamp(p1.y, 0.0, 2.0) * 0.5);
+        c = mix(c, outside * 1.08 + vec3<f32>(0.02), clamp(fres * 0.45 * clamp(p1.y, 0.0, 2.0) * 0.5 * f.fx.z, 0.0, 1.0));
     }
 
     let l0 = luma(c);

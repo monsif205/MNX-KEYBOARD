@@ -1,0 +1,14 @@
+0032 - Numpad, private fields, predictor v3, library fx (Monsif biy)
+
+1. Library 0016 merged: GlassFx (live multipliers: bend, blur, reflection, colour fringing),
+   QualityGovernor (sheds fringing then reflections when GPU time > budget), PressLens,
+   new magnifier. Frame uniforms got `fx` after `ripple` in Rust and all 3 shaders.
+   ui.wgsl multiplies bend/blur/reflection/dispersion by f.fx. Keyboard: a touch eases fx up
+   (bend 1.25, shine 1.3), governor limits it on a slow GPU (A06 safety).
+2. field.rs reads EditorInfo.inputType: Text, Number, Phone, Date pads (own Layer, no way out
+   to letters), password-like = private, email/uri/no-suggestions = quiet.
+   Private/quiet: no bar words, nothing learned, no double-space period, no auto capital.
+3. Predictor v3: lexicon.rs (25k EN + 15k AR from wordfreq, tools/make_lexicon.py, plain text
+   in binary, line = rank, not copied to RAM), personal.rs (word/pair/triple counts that halve
+   every 2500 typed words, capped tables, bar picks count 1.6x), recent-words topic bonus.
+   Still NO autocorrect and NO swipe. Old learned.txt is read and upgraded.

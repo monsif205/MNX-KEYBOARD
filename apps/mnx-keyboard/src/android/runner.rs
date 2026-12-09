@@ -21,14 +21,14 @@ use std::sync::mpsc::{Receiver, Sender};
 /// An app the render thread can run: a GlassApp that also hears about the editor and the activity.
 pub trait Hosted: GlassApp {
     /// A text field took the keyboard.
-    fn start(&mut self, _enter: Enter, _caps: bool, _numeric: bool) {}
+    fn start(&mut self, _enter: Enter, _caps: bool, _field: crate::field::Field) {}
     /// The activity came back to the front.
     fn resume(&mut self) {}
 }
 
 impl Hosted for KeyboardApp {
-    fn start(&mut self, enter: Enter, caps: bool, numeric: bool) {
-        self.board.start_input(enter, caps, numeric);
+    fn start(&mut self, enter: Enter, caps: bool, field: crate::field::Field) {
+        self.board.start_input(enter, caps, field);
     }
 }
 
@@ -50,7 +50,7 @@ pub enum Msg {
     Touch(Touch),
     Visible(bool),
     /// A text field took the keyboard.
-    Start { enter: Enter, caps: bool, numeric: bool },
+    Start { enter: Enter, caps: bool, field: crate::field::Field },
     /// Theme or something else changed: draw once more.
     Wake,
     /// The activity is in front again.
@@ -156,7 +156,7 @@ pub fn run(rx: Receiver<Msg>, mut app: Box<dyn Hosted>, platform: Box<dyn Platfo
                         }
                     }
                 }
-                Msg::Start { enter, caps, numeric } => app.start(enter, caps, numeric),
+                Msg::Start { enter, caps, field } => app.start(enter, caps, field),
                 Msg::Resume => app.resume(),
                 Msg::Back(ack) => {
                     let _ = ack.send(app.back());

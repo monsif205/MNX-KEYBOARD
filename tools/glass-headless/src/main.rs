@@ -83,6 +83,11 @@ fn kb_app() -> KeyboardApp {
     if env_is("MNX_KB_LAYER", "more") {
         app.board.layer = Layer::MoreSymbols;
     }
+    for (name, layer) in [("num", Layer::NumPad), ("phone", Layer::PhonePad), ("date", Layer::DatePad)] {
+        if env_is("MNX_KB_LAYER", name) {
+            app.board.layer = layer;
+        }
+    }
     if env_is("MNX_KB_SHIFT", "once") {
         app.board.shift = Shift::Once;
     }
@@ -104,6 +109,9 @@ fn kb_touches(frame: u32, frames: u32, w: f32, h: f32) -> Vec<Touch> {
     let layer = match std::env::var("MNX_KB_LAYER").as_deref() {
         Ok("sym") => Layer::Symbols,
         Ok("more") => Layer::MoreSymbols,
+        Ok("num") => Layer::NumPad,
+        Ok("phone") => Layer::PhonePad,
+        Ok("date") => Layer::DatePad,
         _ => Layer::Letters,
     };
     let geo = mnx_keyboard::geometry::Geo::new(w, h, lang, layer);

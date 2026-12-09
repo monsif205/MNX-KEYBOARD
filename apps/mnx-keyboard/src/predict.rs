@@ -1,34 +1,29 @@
 // Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
-//! Word prediction that fits in a few KB: a short built-in word list (most common first), a
-//! few built-in word pairs, and counts learned from what the person types (saved to a small
-//! file). No network, no model. Suggestions: completions of the word being typed, or the
-//! likely next word after a space.
+//! Word prediction. Every candidate gets one score from: how common it is (its rank in the
+//! built-in lists), what this person writes (`Personal`: faded counts, pairs, triples), how
+//! well it matches what is typed (prefix or one typo, nearer keys cost less), the words just
+//! typed (pairs and triples) and a small bonus for words used in the last few sentences.
+//! No autocorrect: it only suggests, the person decides.
 
-use std::collections::HashMap;
+use crate::lexicon::{AR, DA, DL, EN, PAIRS};
+use crate::personal::Personal;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 
-const EN: &str = "the be to of and a in that have i it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us is was are been has had were said did made may such many more very where much through too same tell does set three down hello hi thanks thank please yes okay ok love hey how today tomorrow tonight night morning home phone friend friends call message send need help sorry great nice happy right going doing here still never always again really something everything anything someone nothing maybe later soon again where why who whose while before between under around another every little long great small large next those both few might must should shall off let put old own life world school state family student group country problem hand part place case week company system program question government number night point city water face thing room mother father money story fact month lot study book eye job word business issue side kind head house service friend power hour game line end member law car name team minute idea kid body information back parent face others level office door health person art war history party result change morning reason research girl guy moment air teacher force education";
-const AR: &str = "في من على إلى أن هذا هذه ما لا كان عن مع كل هو هي إن بعد قد لم ثم أو التي الذي كيف شكرا مرحبا السلام عليكم أهلا نعم لا من فضلك الله إن شاء ماذا لماذا أين متى اليوم غدا الآن جدا أنا أنت نحن هم أريد أحب يمكن هل بخير صباح مساء الخير النور تحية طيب حسنا ممتاز بسم الرحمن الرحيم الحمد لله والله بارك فيك جزاك خيرا مبروك عيد سعيد رمضان كريم الوقت البيت العمل الصديق المدرسة الجامعة الهاتف رسالة كتاب مدينة بلد ناس شيء يوم ليلة سنة شهر أسبوع ساعة دقيقة";
-/// Moroccan Arabic (Darija) in Arabic script.
-const DA: &str = "واش كيف داير ديرو بغيت بغا بزاف شوية دابا غادي غدا ديال ديالي ديالك فين علاش شنو شكون كاين ماكاينش مزيان خايب هاد هادي هادشي واخا بصح ولكن حيت راه راك راني نتا نتي احنا هوما ديك داك تاني دغيا ماشي مرحبا لاباس الحمد لله صافي عافاك بسلامة صباح الخير مساء الخير نعاس جوع عطشان خدمة دار سوق طوبيس طاكسي كلام قول قولي عاود فهمت فهمتي نسيت عرفت شفت سمعت جيت مشيت كنت كانت غنكون غادية تبارك الله يعطيك الصحة يحفظك الله يرحم الوالدين بغيتك عندي عندك عندو ما عندي والو ياك";
-/// Darija written with Latin letters and digits.
-const DL: &str = "wach kifach kif daba ghadi ghda bghit bghiti bzaf chwiya mzyan khayb hada hadi hadchi wakha walakin hit rah rani rak nta nti ahna homa dik dak tani dghya machi salam labas hamdullah safi afak bslama sbah lkhir fin 3lach chno chkoun kayn makayn khdma dar souk 9ol 3awd fhemt nssit 3rft chft smi3t jit mchit kont ghadi nchallah baraka allah ykhalik 3andi 3andek 3ando walo yak sir ji hani lah";
-const PAIRS: &str = "i am|i will|i have|i can|i love|i think|i want|i need|i know|thank you|thanks for|how are|how is|how do|what is|what are|what do|do you|are you|can you|will you|have a|good morning|good night|good luck|see you|let me|let us|i do|it is|it was|this is|that is|there is|there are|going to|want to|need to|have to|looking forward|talk to|call me|text me|on my|in the|of the|to the|at the|for the|with the|السلام عليكم|عليكم السلام|صباح الخير|مساء الخير|إن شاء|شاء الله|جزاك الله|الله خيرا|كيف حالك|ما هو|ما هي|من فضلك|بارك الله|الحمد لله|أريد أن|هل يمكن|شكرا لك|واش كاين|شحال هاد|بغيت نعرف|كيف داير|لاباس عليك|الله يعطيك|يعطيك الصحة|wach kayn|kif dayr|labas 3lik|bghit n|ghadi n|safi shukran|bslama a|ana ghadi|how long|how much|i miss|miss you|take care|is it|are we|let me know|what time|where are|who is|i m|i d|you are|you have|you can|we are|we can|they are|to be|to do|to go|to see|a lot|as well|so much|thank you so|good to|nice to|nice day";
+/// Only the most common words are checked for typos (a scan of all 40 000 is not needed).
+const TYPO_SCAN: usize = 8000;
+const RECENT: usize = 24;
 
 #[derive(Default)]
 pub struct Predictor {
-    words: Vec<&'static str>,
     pairs: HashMap<String, Vec<String>>,
-    learned: HashMap<String, u32>,
-    learned_pairs: HashMap<(String, String), u32>,
-    path: Option<PathBuf>,
-    dirty: u32,
+    me: Personal,
+    recent: VecDeque<String>,
 }
 
 impl Predictor {
     pub fn new() -> Self {
         let mut p = Self::default();
-        p.words = EN.split_whitespace().chain(AR.split_whitespace()).chain(DA.split_whitespace()).chain(DL.split_whitespace()).collect();
         for pair in PAIRS.split('|') {
             if let Some((a, b)) = pair.rsplit_once(' ') {
                 p.pairs.entry(a.to_string()).or_default().push(b.to_string());
@@ -37,135 +32,119 @@ impl Predictor {
         p
     }
 
-    /// Reads what was learned earlier (`words.txt` in `dir`) and remembers where to save.
     pub fn load(&mut self, dir: PathBuf) {
-        let path = dir.join("learned.txt");
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            for line in text.lines() {
-                let mut it = line.split('\t');
-                match (it.next(), it.next(), it.next()) {
-                    (Some(a), Some(n), None) => {
-                        self.learned.insert(a.to_string(), n.parse().unwrap_or(1));
-                    }
-                    (Some(a), Some(b), Some(n)) => {
-                        self.learned_pairs.insert((a.to_string(), b.to_string()), n.parse().unwrap_or(1));
-                    }
-                    _ => {}
-                }
-            }
-        }
-        self.path = Some(path);
-    }
-
-    /// Counts a finished word (and the pair it formed with the word before).
-    pub fn learn(&mut self, prev: &str, word: &str) {
-        let w = word.to_lowercase();
-        if w.chars().count() < 2 {
-            return;
-        }
-        *self.learned.entry(w.clone()).or_insert(0) += 1;
-        if !prev.is_empty() {
-            *self.learned_pairs.entry((prev.to_lowercase(), w)).or_insert(0) += 1;
-        }
-        self.dirty += 1;
-        if self.dirty >= 12 {
-            self.save();
-        }
+        self.me.load(dir);
     }
 
     pub fn save(&mut self) {
-        self.dirty = 0;
-        let Some(path) = &self.path else { return };
-        // keep the file small: the most used 1500 words and 1500 pairs
-        let mut w: Vec<_> = self.learned.iter().collect();
-        w.sort_by(|a, b| b.1.cmp(a.1));
-        w.truncate(1500);
-        let mut p: Vec<_> = self.learned_pairs.iter().collect();
-        p.sort_by(|a, b| b.1.cmp(a.1));
-        p.truncate(1500);
-        let mut out = String::new();
-        for (a, n) in w {
-            out.push_str(&format!("{a}\t{n}\n"));
-        }
-        for ((a, b), n) in p {
-            out.push_str(&format!("{a}\t{b}\t{n}\n"));
-        }
-        let _ = std::fs::write(path, out);
+        self.me.save();
     }
 
-    /// Up to three suggestions. Every candidate gets one score from: how common the word is
-    /// (rank in the built-in list), what the person typed before (learned counts, recent
-    /// habits), how well it matches what is typed (prefix or one typo, nearer keys cost less)
-    /// and the word before it (word pairs). Only words in the script being typed are shown.
-    pub fn suggest(&self, prev: &str, word: &str, ar: bool) -> Vec<String> {
-        let prev = prev.to_lowercase();
+    pub fn clear(&mut self) {
+        self.me.clear();
+        self.recent.clear();
+    }
+
+    /// A finished word typed after `ctx` ("p1" or "p2 p1").
+    pub fn learn(&mut self, ctx: &str, word: &str) {
+        self.note(ctx, word, 1.0);
+    }
+
+    /// The person picked `word` from the bar: counts a little more than typing it.
+    pub fn accepted(&mut self, ctx: &str, word: &str) {
+        self.note(ctx, word, 1.6);
+    }
+
+    fn note(&mut self, ctx: &str, word: &str, by: f32) {
+        self.me.learn(ctx, word, by);
+        let w = word.to_lowercase();
+        if w.chars().count() >= 2 {
+            self.recent.retain(|r| *r != w);
+            self.recent.push_back(w);
+            if self.recent.len() > RECENT {
+                self.recent.pop_front();
+            }
+        }
+    }
+
+    /// Up to three suggestions for the word being typed (`word`, may be empty) after `ctx`.
+    /// Only words in the script being typed are shown.
+    pub fn suggest(&self, ctx: &str, word: &str, ar: bool) -> Vec<String> {
+        let ctx = ctx.to_lowercase();
+        let prev = ctx.rsplit(' ').next().unwrap_or("").to_string();
         let lw = word.to_lowercase();
         let want_ar = if lw.is_empty() { ar } else { is_arabic(&lw) };
         let mut score: HashMap<String, f32> = HashMap::new();
         let mut add = |w: &str, v: f32| {
             if !w.is_empty() && w != lw && is_arabic(w) == want_ar {
-                let e = score.entry(w.to_string()).or_insert(0.0);
+                let e = score.entry(w.to_string()).or_insert(f32::MIN);
                 *e = e.max(v);
             }
         };
         let uni = |i: usize| 3.0 - ((i + 10) as f32).ln();
-        let habit = |c: u32| 1.0 + 1.5 * (1.0 + c as f32).ln();
+        let habit = |w: f32| 0.2 + 1.5 * (1.0 + w).ln();
         if lw.is_empty() {
             if let Some(list) = self.pairs.get(&prev) {
                 for (i, b) in list.iter().enumerate() {
                     add(b, 4.0 - 0.3 * i as f32);
                 }
             }
-            for ((a, b), c) in &self.learned_pairs {
-                if *a == prev {
-                    add(b, 3.0 + 2.0 * (1.0 + *c as f32).ln());
-                }
+            for (b, w, triple) in self.me.followers(&ctx) {
+                add(b, 3.0 + 2.0 * (1.0 + w).ln() + if triple { 1.0 } else { 0.0 });
             }
         } else {
-            let len = lw.chars().count() as f32;
-            for (i, c) in self.words.iter().enumerate() {
+            let len = lw.chars().count();
+            let lex: &str = if want_ar { AR } else { EN };
+            let small: &str = if want_ar { DA } else { DL };
+            for (i, c) in small.split_whitespace().enumerate() {
+                self.match_word(&mut add, &lw, len, c, uni(i / 2), 0.0);
+            }
+            for (i, c) in lex.lines().enumerate() {
                 if c.starts_with(&lw) {
-                    add(c, uni(i) + 3.0 + len / c.chars().count() as f32);
-                } else if len >= 3.0 && is_arabic(c) == want_ar {
+                    add(c, uni(i) + 3.0 + len as f32 / c.chars().count() as f32);
+                } else if len >= 3 && i < TYPO_SCAN && c.len().abs_diff(lw.len()) <= 2 {
                     if let Some(cost) = typo_cost(&lw, c) {
-                        add(c, uni(i) - cost);
+                        add(c, uni(i) + 2.2 - cost);
                     }
                 }
             }
-            for (c, k) in &self.learned {
-                if c.starts_with(&lw) {
-                    add(c, habit(*k) + 3.0);
-                } else if len >= 3.0 {
-                    if let Some(cost) = typo_cost(&lw, c) {
-                        add(c, habit(*k) - cost);
-                    }
-                }
+            for (c, w) in self.me.words() {
+                self.match_word(&mut add, &lw, len, c, habit(w), 3.0);
             }
             if !prev.is_empty() {
-                let keys: Vec<String> = score.keys().cloned().collect();
-                for c in keys {
-                    let mut b = 0.0;
-                    if let Some(pos) = self.pairs.get(&prev).and_then(|l| l.iter().position(|x| *x == c)) {
-                        b = 2.0 - 0.1 * pos as f32;
-                    }
-                    if let Some(k) = self.learned_pairs.get(&(prev.clone(), c.clone())) {
-                        b = b.max(2.5 + (1.0 + *k as f32).ln());
+                let known: Vec<String> = score.keys().cloned().collect();
+                let seen: HashMap<&str, f32> = self.me.followers(&ctx).fold(HashMap::new(), |mut m, (w, n, t)| {
+                    let v = 2.5 + (1.0 + n).ln() + if t { 1.0 } else { 0.0 };
+                    let e = m.entry(w).or_insert(0.0);
+                    *e = e.max(v);
+                    m
+                });
+                for c in known {
+                    let mut b = self.pairs.get(&prev).and_then(|l| l.iter().position(|x| *x == c)).map_or(0.0, |pos| 2.0 - 0.1 * pos as f32);
+                    if let Some(v) = seen.get(c.as_str()) {
+                        b = b.max(*v);
                     }
                     if let Some(v) = score.get_mut(&c) {
                         *v += b;
                     }
                 }
             }
+            for r in &self.recent {
+                if let Some(v) = score.get_mut(r.as_str()) {
+                    *v += 0.6;
+                }
+            }
         }
         let mut ranked: Vec<(String, f32)> = score.into_iter().collect();
-        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.0.cmp(&b.0)));
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         let mut out: Vec<String> = ranked.into_iter().take(3).map(|(w, _)| w).collect();
         if lw.is_empty() {
             // nothing known after this word: what the person writes most, then common starters
-            let mut habits: Vec<(&String, &u32)> = self.learned.iter().filter(|(w, _)| is_arabic(w) == want_ar).collect();
-            habits.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+            let mut habits: Vec<(&str, f32)> = self.me.words().filter(|(w, _)| is_arabic(w) == want_ar).collect();
+            habits.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
             let starters: &[&str] = if want_ar { &["السلام", "مرحبا", "واش"] } else { &["I", "The", "Hello"] };
-            let fill = habits.into_iter().map(|(w, _)| w.as_str()).chain(starters.iter().copied()).chain(self.words.iter().copied().filter(|w| is_arabic(w) == want_ar).take(6));
+            let base = if want_ar { AR } else { EN };
+            let fill = habits.into_iter().map(|(w, _)| w).chain(starters.iter().copied()).chain(base.lines().take(6));
             for w in fill {
                 if out.len() >= 3 {
                     break;
@@ -183,6 +162,17 @@ impl Predictor {
             }
         }
         out
+    }
+
+    /// Scores `c` as a completion (bonus `pre` extra) or, for 3+ letters, a one-typo fix of `lw`.
+    fn match_word(&self, add: &mut impl FnMut(&str, f32), lw: &str, len: usize, c: &str, base: f32, pre: f32) {
+        if c.starts_with(lw) {
+            add(c, base + pre + if pre == 0.0 { 3.0 } else { 0.0 });
+        } else if len >= 3 {
+            if let Some(cost) = typo_cost(lw, c) {
+                add(c, base + 2.2 - cost);
+            }
+        }
     }
 }
 
@@ -277,5 +267,45 @@ mod tests {
     fn keeps_capital() {
         let p = Predictor::new();
         assert!(sg(&p, "", "Th").iter().any(|w| w == "The"));
+    }
+
+    #[test]
+    fn evolves_with_the_person() {
+        let mut p = Predictor::new();
+        // a phrase this person repeats beats the built-in guess after two words back
+        for _ in 0..4 {
+            p.learn("see you", "tomorrow");
+        }
+        assert_eq!(sg(&p, "see you", "").first().map(String::as_str), Some("tomorrow"));
+        // picking from the bar teaches faster than typing
+        let mut q = Predictor::new();
+        q.accepted("my", "monsif");
+        q.accepted("my", "monsif");
+        assert_eq!(sg(&q, "my", "mo").first().map(String::as_str), Some("monsif"));
+        // a new habit overtakes an old one after a long time of other use
+        let mut r = Predictor::new();
+        for _ in 0..5 {
+            r.learn("", "zorro");
+        }
+        for i in 0..6000 {
+            r.learn("", &format!("pad{}", i % 50));
+        }
+        for _ in 0..3 {
+            r.learn("", "zebra");
+        }
+        assert_eq!(sg(&r, "", "ze").first().map(String::as_str), Some("zebra"));
+    }
+
+    #[test]
+    fn stays_fast_on_a_big_list() {
+        let p = Predictor::new();
+        let t = std::time::Instant::now();
+        for _ in 0..20 {
+            sg(&p, "i", "wha");
+            p.suggest("", "مر", true);
+        }
+        let per = t.elapsed().as_secs_f32() * 1000.0 / 40.0;
+        eprintln!("suggest: {per:.2} ms (debug build)");
+        assert!(per < 60.0, "{per}");
     }
 }
