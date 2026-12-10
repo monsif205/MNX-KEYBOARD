@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Monsif biy - MNX Keyboard - see LICENSE.txt
 //! Built-in word data. The two big lists (25 000 English, 15 000 Arabic words, most common
-//! first, built once from the open `wordfreq` data by `tools/make_lexicon.py`) are plain text
+//! first, built once from the open `wordfreq` data; the generator was a one-off and is not kept, the project is Rust only) are plain text
 //! inside the binary: nothing is parsed or copied into RAM, the system only pages in what a
 //! scan touches. A word's line number is its rank.
 

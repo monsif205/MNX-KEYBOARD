@@ -169,6 +169,11 @@ impl SettingsApp {
     }
 
     /// Opens the Logs page scrolled to the newest lines.
+    /// Scroll the current page to `px` (headless renders of the collapsed title).
+    pub fn scroll_to(&mut self, px: f32) {
+        self.scrolls[self.tabs.selected].offset = px;
+    }
+
     pub fn open_log(&mut self) {
         self.select_tab(LOGS);
     }
@@ -520,7 +525,7 @@ impl GlassApp for SettingsApp {
 
         // the title moves up into a small floating pill when the page scrolls
         let look_bar = if k > 0.5 { Appearance::Light } else { Appearance::Dark };
-        let pill_glass = GlassMaterial::appearance(look_bar);
+        let pill_glass = GlassMaterial::ios_clear(look_bar);
         // content never runs under the status bar; the pill sits just below it
         let safe = SAFE * u;
         cx.scene.list.solid(Rect::new(0.0, 0.0, w, safe), 0.0, [page_col[0], page_col[1], page_col[2], 1.0]);
@@ -529,7 +534,7 @@ impl GlassApp for SettingsApp {
         // floating tab bar above the page, and the toast above it
         // the bar uses the library's iOS glass: milky and bright on light, smoky on dark
         let look = if k > 0.5 { Appearance::Light } else { Appearance::Dark };
-        let bar_glass = GlassMaterial::appearance(look);
+        let bar_glass = GlassMaterial::ios_clear(look);
         self.tabs.draw(&mut cx.scene.list, bar_area, u, &bar_glass);
         if let Some((msg, t)) = &self.toast {
             let a = (*t / 0.4).clamp(0.0, 1.0);
@@ -561,21 +566,31 @@ mod logview;
 
 const ROW: f32 = 52.0;
 
-/// The small title that floats under the status bar once the large one has scrolled away.
+/// The small title pill grows out of the large title itself: the glass forms around the big
+/// word, then the word shrinks and the glass glides to its resting place under the status bar.
 fn float_bar(scene: &mut SceneInput, w: f32, u: f32, offset: f32, title: &str, m: &GlassMaterial, ink: [f32; 4]) {
-    let c = ((largetitle::collapse(offset, u) - 0.55) / 0.45).clamp(0.0, 1.0);
-    if c <= 0.0 {
+    let c = largetitle::collapse(offset, u);
+    let k = ((c - 0.25) / 0.75).clamp(0.0, 1.0);
+    if k <= 0.0 {
         return;
     }
-    let e = 1.0 - (1.0 - c) * (1.0 - c);
-    let tw = scene.measure(title, 17.0 * u) + 44.0 * u;
-    let h = 38.0 * u;
-    let rest = (SAFE + 6.0) * u;
-    let y = -h + (rest + h) * e;
-    let r = Rect::new((w - tw) * 0.5, y, tw, h);
-    scene.list.glass_shadow(r, h * 0.5, 14.0 * u, (0.0, 5.0 * u), 0.35, 0.55);
-    scene.list.glass(r, &GlassMaterial { radius: h * 0.5, band: h * 0.5, ..*m });
-    scene.label(Rect::new(r.x, r.y + 7.0 * u, r.w, 24.0 * u), TextStyle::new(17.0 * u, ink).bold().align(Align::Center), title);
+    let e = k * k * (3.0 - 2.0 * k);
+    // where the large title is right now, and where the pill rests
+    let big_w = scene.measure(title, 36.0 * u) + 16.0 * u;
+    let from = Rect::new(12.0 * u, largetitle::TOP * u - offset.max(0.0) * 0.55 - 2.0 * u, big_w, 52.0 * u);
+    let small_w = scene.measure(title, 17.0 * u) + 44.0 * u;
+    let to = Rect::new((w - small_w) * 0.5, (SAFE + 6.0) * u, small_w, 38.0 * u);
+    let lerp = |a: f32, b: f32| a + (b - a) * e;
+    let r = Rect::new(lerp(from.x, to.x), lerp(from.y, to.y), lerp(from.w, to.w), lerp(from.h, to.h));
+    // the shadow comes in last: a thing only casts one once it floats
+    let lift = ((e - 0.5) * 2.0).clamp(0.0, 1.0);
+    if lift > 0.0 {
+        scene.list.glass_shadow(r, r.h * 0.5, 14.0 * u, (0.0, 5.0 * u), 0.35 * lift, 0.55);
+    }
+    scene.list.glass(r, &GlassMaterial { radius: r.h * 0.5, band: r.h * 0.5, ..*m });
+    // the word itself shrinks into the pill: same text, same place, smaller each frame
+    let px = lerp(36.0, 17.0) * u;
+    scene.label(Rect::new(r.x, r.y, r.w, r.h), TextStyle::new(px, ink).bold().align(Align::Center), title);
 }
 
 /// Entrance of the `i`-th block of a page: it rises into place, one after another.
@@ -607,7 +622,8 @@ fn title(cx: &mut Ctx, _pad: f32, _cw: f32, _y: f32, head: &str, sub: &str) -> f
     let text = cx.pal.text;
     let dim = cx.dim();
     let c = largetitle::collapse(cx.off, u);
-    let a0 = (1.0 - c * 1.6).clamp(0.0, 1.0);
+    // from a quarter of the way the pill carries the word
+    let a0 = if c < 0.25 { 1.0 } else { 0.0 };
     if a0 > 0.0 {
         let y = largetitle::TOP * u - cx.off.max(0.0) * 0.55 + (-cx.off).max(0.0);
         let sc = 1.0 + (-cx.off).max(0.0) / (400.0 * u);

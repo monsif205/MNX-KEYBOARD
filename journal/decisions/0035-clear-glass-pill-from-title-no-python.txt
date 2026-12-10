@@ -1,0 +1,15 @@
+0035 - Clear glass for bars, pill grows from the title, Python removed (Monsif biy)
+
+1. Glass: no MIT Rust library for this exists (only Flutter/Kotlin/JS ports), and a foreign
+   one would break the original-design rule, so the engine stays ours. The look was wrong
+   because the bar materials used the thick grey ring, edge shade and painted sheen.
+   GlassMaterial::ios_clear(look): almost see-through, bend only at the rim, one thin bright
+   edge, faint tint, no sheen. The tab bar and the title pill use it.
+2. Pill: it is no longer a separate thing sliding in from above. When the large title has
+   scrolled a quarter of its way, glass forms around the word itself, the word shrinks into
+   it (36 -> 17 px, same text) and the glass glides to its rest under the status bar; the
+   shadow appears only once it floats.
+3. tools/make_lexicon.py deleted: the project is Rust only. The generated word lists stay
+   in apps/mnx-keyboard/data.
+4. Headless: MNX_SCROLL=px renders a scrolled page.
+Not changed: keyboard key glass (separate material, still to be compared with ios_clear).

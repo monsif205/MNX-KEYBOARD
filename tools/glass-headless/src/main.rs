@@ -179,6 +179,9 @@ fn main() {
                 a.open_log();
             }
         }
+        if let Some(px) = std::env::var("MNX_SCROLL").ok().and_then(|v| v.parse::<f32>().ok()) {
+            a.scroll_to(px);
+        }
         Box::new(a)
     } else {
         Box::new(kb_app())

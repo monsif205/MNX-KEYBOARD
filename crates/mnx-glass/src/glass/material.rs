@@ -162,6 +162,32 @@ impl GlassMaterial {
         }
     }
 
+    /// Clear glass in the iOS 26 manner: almost see-through, content bends only at the rim,
+    /// one thin bright edge, no thick ring, no painted sheen. Dark or light only changes the
+    /// faint tint that keeps icons readable.
+    pub fn ios_clear(a: Appearance) -> Self {
+        let tint = match a {
+            Appearance::Light => [1.0, 1.0, 1.0, 0.22],
+            Appearance::Dark => [0.02, 0.02, 0.03, 0.16],
+        };
+        Self {
+            refraction: 22.0,
+            dispersion: 0.03,
+            blur: 0.10,
+            specular: 0.85,
+            saturation: 1.3,
+            tint,
+            border: 0.10,
+            edge_shade: 0.0,
+            adapt: 0.0,
+            zoom: 0.0,
+            ior: 1.45,
+            blur_falloff: 0.0,
+            sheen: 0.0,
+            ..Self::default()
+        }
+    }
+
     pub fn appearance(a: Appearance) -> Self {
         match a {
             Appearance::Light => Self::ios_light(),
