@@ -1,0 +1,16 @@
+0034 - Calm UI, tidy logs, emoji pages, bold and italic (Monsif biy)
+
+1. Colour: one accent for the whole app. Surfaces are flat and neutral, no flat-colour hero,
+   no rainbow badges (badges are a quiet square with an accent icon). No gradients.
+2. Shape: cards differ in size and corner (hero 30, tall tile 26, small tiles 16, graph 12,
+   lists 20, log 18). Home = one wide card, one tall + two small, one low wide graph.
+   Shadows only on things that float (tab bar, title pill, hero keys); cards have none.
+3. Status bar: a scrim keeps content from running under it; the small title pill rests below
+   it (SAFE = 34u) instead of on top of it.
+4. Logs: parsed into entries (time, level, short module name, message), wrapped once per
+   width, one card, hairlines between entries, only warnings/errors tinted. Counters: one
+   wide tile and two small.
+5. Emoji: every category starts on a fresh page and a release snaps to the nearest page, so
+   Recent is its own page and never shares a screen with Smileys.
+6. Text: TextStyle::bold() (glyph drawn 3 times within 0.045 em) and italic() (outline sheared
+   0.21, Latin only). Used for titles, numbers, headings and quiet hints.

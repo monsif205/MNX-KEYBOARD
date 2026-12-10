@@ -32,15 +32,27 @@ pub struct TextStyle {
     pub align: Align,
     /// 0..1, colour taken from what is behind the text (Apple vibrancy).
     pub vibrancy: f32,
+    /// Heavier strokes (drawn twice, half a pixel apart).
+    pub bold: bool,
+    /// Letters leaning right (outline sheared 12 degrees; Arabic is left upright).
+    pub italic: bool,
 }
 
 impl TextStyle {
     pub fn new(px: f32, color: [f32; 4]) -> Self {
-        Self { px, color, align: Align::Start, vibrancy: 0.0 }
+        Self { px, color, align: Align::Start, vibrancy: 0.0, bold: false, italic: false }
     }
 
     pub fn vibrant(self, vibrancy: f32) -> Self {
         Self { vibrancy, ..self }
+    }
+
+    pub fn bold(self) -> Self {
+        Self { bold: true, ..self }
+    }
+
+    pub fn italic(self) -> Self {
+        Self { italic: true, ..self }
     }
 
     pub fn align(self, align: Align) -> Self {
@@ -118,7 +130,7 @@ impl TextSystem {
 
     /// Draws one line inside `area` (vertically centred). Returns its width.
     pub fn draw(&mut self, list: &mut DrawList, atlas: &mut Atlas, area: Rect, style: TextStyle, text: &str) -> f32 {
-        let TextStyle { px, color, align, vibrancy } = style;
+        let TextStyle { px, color, align, vibrancy, bold, italic } = style;
         if self.fonts().is_none() {
             return 0.0;
         }
@@ -135,10 +147,16 @@ impl TextSystem {
             (Align::Right, _) | (Align::Start, true) | (Align::End, false) => area.x + area.w - line.width,
         };
         for g in &line.glyphs {
-            let Some(c) = self.cache.get(fonts, atlas, g.face, g.glyph, px) else { continue };
+            let Some(c) = self.cache.get(fonts, atlas, g.face, g.glyph, px, italic) else { continue };
             let x = (x0 + g.x + c.left).round();
             let y = (baseline + g.y - c.top).round();
             list.glyph_vibrant(Rect::new(x, y, c.w, c.h), c.uv, color, vibrancy);
+            if bold {
+                // a second pass half a pixel to the right thickens every stroke
+                let d = (px * 0.045).max(0.8);
+                list.glyph_vibrant(Rect::new(x + d * 0.5, y, c.w, c.h), c.uv, color, vibrancy);
+                list.glyph_vibrant(Rect::new(x + d, y, c.w, c.h), c.uv, color, vibrancy);
+            }
         }
         line.width
     }

@@ -18,7 +18,7 @@ pub struct Glyph {
 
 #[derive(Default)]
 pub struct GlyphCache {
-    map: HashMap<(u8, u16, u16), Option<Glyph>>,
+    map: HashMap<(u8, u16, u16, bool), Option<Glyph>>,
 }
 
 impl GlyphCache {
@@ -27,18 +27,19 @@ impl GlyphCache {
         self.map.clear();
     }
 
-    pub fn get(&mut self, fonts: &FontSet, atlas: &mut Atlas, face: u8, glyph: u16, px: f32) -> Option<Glyph> {
+    pub fn get(&mut self, fonts: &FontSet, atlas: &mut Atlas, face: u8, glyph: u16, px: f32, italic: bool) -> Option<Glyph> {
         if atlas.glyphs_full {
             self.map.clear();
             atlas.reset_glyphs();
         }
         let size = (px.round() as u16).max(1);
-        *self.map.entry((face, glyph, size)).or_insert_with(|| raster(fonts, atlas, face, glyph, size as f32))
+        *self.map.entry((face, glyph, size, italic)).or_insert_with(|| raster(fonts, atlas, face, glyph, size as f32, italic))
     }
 }
 
-fn raster(fonts: &FontSet, atlas: &mut Atlas, face: u8, glyph: u16, px: f32) -> Option<Glyph> {
-    let bmp = raster::rasterize(&fonts.faces.get(face as usize)?.shaper, glyph, px)?;
+fn raster(fonts: &FontSet, atlas: &mut Atlas, face: u8, glyph: u16, px: f32, italic: bool) -> Option<Glyph> {
+    let shear = if italic && face == 0 { 0.21 } else { 0.0 };
+    let bmp = raster::rasterize_sheared(&fonts.faces.get(face as usize)?.shaper, glyph, px, shear)?;
     let (x, y) = atlas.alloc_glyph(bmp.w, bmp.h)?;
     let mut rgba = Vec::with_capacity(bmp.coverage.len() * 4);
     for a in bmp.coverage {

@@ -44,18 +44,19 @@ pub struct EmojiPanel {
 }
 
 /// Columns each category takes and the x where it starts, for cell size `cell`.
-fn layout(recents: usize, cell: f32) -> Vec<(usize, f32, usize)> {
+/// Every category starts on a fresh page (`page` wide), so Recent and the others never share a screen.
+fn layout(recents: usize, cell: f32, page: f32) -> Vec<(usize, f32, usize)> {
     // (category index (usize::MAX = recents), start x, items)
     let mut v = Vec::new();
     let mut x = 0.0;
     if recents > 0 {
         v.push((usize::MAX, x, recents));
-        x += recents.div_ceil(ROWS) as f32 * cell + cell * 0.4;
+        x = ((x + recents.div_ceil(ROWS) as f32 * cell) / page).ceil() * page;
     }
     for (i, c) in CATEGORIES.iter().enumerate() {
         let n = c.items.split_whitespace().count();
         v.push((i, x, n));
-        x += n.div_ceil(ROWS) as f32 * cell + cell * 0.4;
+        x = ((x + n.div_ceil(ROWS) as f32 * cell) / page).ceil() * page;
     }
     v
 }
@@ -192,7 +193,7 @@ impl EmojiPanel {
                         } else if x < abc.x + abc.w {
                             close = true;
                         } else if let Some(i) = cats.iter().position(|c| x < c.x + c.w) {
-                            let lay = layout(self.recents.len(), cell);
+                            let lay = layout(self.recents.len(), cell, input.width as f32);
                             let want = if self.recents.is_empty() { i } else { i + 1 };
                             if let Some(e) = lay.get(want) {
                                 self.target = Some(e.1);
@@ -224,9 +225,15 @@ impl EmojiPanel {
                     }
                     if let Some(d) = self.drag.take() {
                         if d.id == t.id {
+                            if d.moved {
+                                // settle on the nearest page
+                                let w = input.width as f32;
+                                self.target = Some(((self.scroll + self.vel * 0.15) / w).round() * w);
+                                self.vel = 0.0;
+                            }
                             if !d.moved {
                                 self.vel = 0.0;
-                                if let Some(e) = self.hit(d.start, gtop, cell) {
+                                if let Some(e) = self.hit(d.start, gtop, cell, input.width as f32) {
                                     input.platform.haptic(Haptic::Tap);
                                     board.commit_alt(&e, sink);
                                     self.remember(&e);
@@ -243,10 +250,10 @@ impl EmojiPanel {
         close
     }
 
-    fn hit(&self, at: (f32, f32), gtop: f32, cell: f32) -> Option<String> {
+    fn hit(&self, at: (f32, f32), gtop: f32, cell: f32, page: f32) -> Option<String> {
         let wx = at.0 + self.scroll;
         let row = (((at.1 - gtop) / cell).floor() as i32).clamp(0, ROWS as i32 - 1) as usize;
-        for (cat, x0, n) in layout(self.recents.len(), cell) {
+        for (cat, x0, n) in layout(self.recents.len(), cell, page) {
             let col = ((wx - x0) / cell).floor();
             if col >= 0.0 && (col as usize) < n.div_ceil(ROWS) {
                 let idx = col as usize * ROWS + row;
@@ -259,8 +266,8 @@ impl EmojiPanel {
     pub fn draw(&mut self, scene: &mut SceneInput, platform: &dyn Platform, pal: &Palette, geo: &Geo, w: f32, dt: f32, ar: bool) {
         let u = geo.u;
         let (gtop, gh, cell) = Self::grid(geo);
-        let lay = layout(self.recents.len(), cell);
-        let end = lay.last().map(|l| l.1 + l.2.div_ceil(ROWS) as f32 * cell).unwrap_or(0.0);
+        let lay = layout(self.recents.len(), cell, w);
+        let end = lay.last().map(|l| ((l.1 + l.2.div_ceil(ROWS) as f32 * cell) / w).ceil() * w).unwrap_or(0.0);
         let max_scroll = (end - w).max(0.0);
         // momentum and jumps
         if self.drag.is_none() {

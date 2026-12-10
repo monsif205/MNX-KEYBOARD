@@ -29,6 +29,8 @@ const LOG_VIEW: u64 = 14 * 1024;
 const REPO: &str = "monsif205/MNX-KEYBOARD";
 
 const PAGE_TITLES: [&str; 4] = ["MNX Keyboard", "Look", "System", "Logs"];
+/// Status bar height kept clear of content, in dp-like units.
+const SAFE: f32 = 34.0;
 const HOME: usize = 0;
 const LOOK: usize = 1;
 const SYSTEM: usize = 2;
@@ -69,7 +71,9 @@ pub struct SettingsApp {
     has_crash: bool,
     log_size: u64,
     cache_size: u64,
-    log_wrap: Option<(u32, Vec<std::ops::Range<usize>>)>,
+    log_entries: Vec<logview::Entry>,
+    log_key: u32,
+    log_counts: (usize, usize, usize),
     /// A short message above the tab bar and how long it stays.
     toast: Option<(String, f32)>,
     /// Page change: slide spring (1 = a full push to the side) and the page shown last frame.
@@ -116,7 +120,9 @@ impl SettingsApp {
             has_crash: false,
             log_size: 0,
             cache_size: 0,
-            log_wrap: None,
+            log_entries: Vec::new(),
+            log_key: 0,
+            log_counts: (0, 0, 0),
             toast: None,
             slide: Spring::ios(0.0, 0.5, 0.86),
             shown_page: 0,
@@ -177,7 +183,10 @@ impl SettingsApp {
         let log = applog::tail(LOG_VIEW);
         text.push_str(if log.is_empty() { "(log is empty)" } else { &log });
         self.log_text = text;
-        self.log_wrap = None;
+        self.log_entries = logview::parse(&self.log_text);
+        self.log_key = 0;
+        let count = |l: u8| self.log_entries.iter().filter(|e| e.level == l).count();
+        self.log_counts = (count(3), count(2), self.log_entries.len());
         self.scrolls[LOGS] = Scroll::default();
         self.refresh_info();
     }
@@ -288,10 +297,27 @@ impl Ctx<'_> {
     /// Grouped-list cell as in iOS: a solid rounded block (secondarySystemGroupedBackground),
     /// #1C1C1E on dark and white on light. Glass is kept for the bar and the controls.
     fn card(&mut self, r: Rect) {
+        self.card_r(r, 20.0);
+    }
+
+    /// Flat grouped surface with its own corner radius (no shadow: only floating things cast one).
+    fn card_r(&mut self, r: Rect, radius: f32) {
         let s = self.screen(r);
         let k = if self.pal.text[0] > 0.5 { 0.0 } else { 1.0 };
         let c = 0.0116 + (1.0 - 0.0116) * k;
-        self.scene.list.solid(s, 22.0 * self.u, [c, c, c * 1.02, 1.0]);
+        self.scene.list.solid(s, radius * self.u, [c, c, c * 1.02, 1.0]);
+    }
+
+    /// Bold text (numbers, headings).
+    fn text_b(&mut self, r: Rect, px: f32, color: [f32; 4], align: Align, s: &str) {
+        let r = self.screen(r);
+        self.scene.label(r, TextStyle::new(px * self.u, color).bold().align(align), s);
+    }
+
+    /// Leaning text (quiet hints and sub titles).
+    fn text_i(&mut self, r: Rect, px: f32, color: [f32; 4], align: Align, s: &str) {
+        let r = self.screen(r);
+        self.scene.label(r, TextStyle::new(px * self.u, color).italic().align(align), s);
     }
 
     fn text(&mut self, r: Rect, px: f32, color: [f32; 4], align: Align, s: &str) {
@@ -387,9 +413,9 @@ impl GlassApp for SettingsApp {
         let k = self.mode.value.clamp(0.0, 1.0);
         let mut pal = Palette::dark_black().themed(set.accent).mix(&Palette::light().themed(set.accent), k);
         // Apple grouped style: flat page colour (black / systemGroupedBackground), no aurora
-        let page = [0.0 + 0.887 * k, 0.0 + 0.887 * k, 0.0 + 0.93 * k];
-        pal.backdrop.top = page;
-        pal.backdrop.bottom = page;
+        let page_col = [0.0 + 0.887 * k, 0.0 + 0.887 * k, 0.0 + 0.93 * k];
+        pal.backdrop.top = page_col;
+        pal.backdrop.bottom = page_col;
         pal.backdrop.blobs = [([0.0; 3], 0.0); 4];
         pal.backdrop.dots = 0.0;
         pal.backdrop.streaks = 0.0;
@@ -495,7 +521,10 @@ impl GlassApp for SettingsApp {
         // the title moves up into a small floating pill when the page scrolls
         let look_bar = if k > 0.5 { Appearance::Light } else { Appearance::Dark };
         let pill_glass = GlassMaterial::appearance(look_bar);
-        largetitle::draw_bar(cx.scene, w, u, off, PAGE_TITLES[page], &pill_glass, pal.text);
+        // content never runs under the status bar; the pill sits just below it
+        let safe = SAFE * u;
+        cx.scene.list.solid(Rect::new(0.0, 0.0, w, safe), 0.0, [page_col[0], page_col[1], page_col[2], 1.0]);
+        float_bar(cx.scene, w, u, off, PAGE_TITLES[page], &pill_glass, pal.text);
 
         // floating tab bar above the page, and the toast above it
         // the bar uses the library's iOS glass: milky and bright on light, smoky on dark
@@ -528,8 +557,26 @@ impl GlassApp for SettingsApp {
 }
 
 mod home;
+mod logview;
 
 const ROW: f32 = 52.0;
+
+/// The small title that floats under the status bar once the large one has scrolled away.
+fn float_bar(scene: &mut SceneInput, w: f32, u: f32, offset: f32, title: &str, m: &GlassMaterial, ink: [f32; 4]) {
+    let c = ((largetitle::collapse(offset, u) - 0.55) / 0.45).clamp(0.0, 1.0);
+    if c <= 0.0 {
+        return;
+    }
+    let e = 1.0 - (1.0 - c) * (1.0 - c);
+    let tw = scene.measure(title, 17.0 * u) + 44.0 * u;
+    let h = 38.0 * u;
+    let rest = (SAFE + 6.0) * u;
+    let y = -h + (rest + h) * e;
+    let r = Rect::new((w - tw) * 0.5, y, tw, h);
+    scene.list.glass_shadow(r, h * 0.5, 14.0 * u, (0.0, 5.0 * u), 0.35, 0.55);
+    scene.list.glass(r, &GlassMaterial { radius: h * 0.5, band: h * 0.5, ..*m });
+    scene.label(Rect::new(r.x, r.y + 7.0 * u, r.w, 24.0 * u), TextStyle::new(17.0 * u, ink).bold().align(Align::Center), title);
+}
 
 /// Entrance of the `i`-th block of a page: it rises into place, one after another.
 fn rise(enter: f32, i: usize, u: f32) -> f32 {
@@ -548,7 +595,7 @@ fn section(cx: &mut Ctx, pad: f32, y: f32, title: &str) -> f32 {
     cx.shift = rise(cx.enter, cx.blk, u);
     cx.blk += 1;
     let c = cx.dim();
-    cx.text(Rect::new(pad + 8.0 * u, y, 260.0 * u, 20.0 * u), 12.0, c, Align::Left, &title.to_uppercase());
+    cx.text_b(Rect::new(pad + 8.0 * u, y, 260.0 * u, 20.0 * u), 12.0, c, Align::Left, &title.to_uppercase());
     y + 22.0 * u
 }
 
@@ -559,12 +606,19 @@ fn title(cx: &mut Ctx, _pad: f32, _cw: f32, _y: f32, head: &str, sub: &str) -> f
     let w = cx.view.w;
     let text = cx.pal.text;
     let dim = cx.dim();
-    largetitle::draw_large(cx.scene, w, u, cx.off, head, text);
+    let c = largetitle::collapse(cx.off, u);
+    let a0 = (1.0 - c * 1.6).clamp(0.0, 1.0);
+    if a0 > 0.0 {
+        let y = largetitle::TOP * u - cx.off.max(0.0) * 0.55 + (-cx.off).max(0.0);
+        let sc = 1.0 + (-cx.off).max(0.0) / (400.0 * u);
+        let col = [text[0], text[1], text[2], text[3] * a0];
+        cx.scene.label(Rect::new(20.0 * u, y, w - 40.0 * u, 48.0 * u * sc), TextStyle::new(36.0 * u * sc, col).bold(), head);
+    }
     let a = (1.0 - largetitle::collapse(cx.off, u) * 1.6).clamp(0.0, 1.0);
     if a > 0.0 {
         let y = (largetitle::TOP + 46.0) * u - cx.off.max(0.0) * 0.55 + (-cx.off).max(0.0);
         let col = [dim[0], dim[1], dim[2], dim[3] * a];
-        cx.scene.label(Rect::new(20.0 * u + cx.dx, y, w - 40.0 * u, 20.0 * u), TextStyle::new(13.0 * u, col).align(Align::Left), sub);
+        cx.scene.label(Rect::new(20.0 * u + cx.dx, y, w - 40.0 * u, 20.0 * u), TextStyle::new(13.0 * u, col).italic().align(Align::Left), sub);
     }
     (largetitle::TOP + 84.0) * u
 }
@@ -834,74 +888,28 @@ impl SettingsApp {
         }
         y += rows as f32 * ROW * u + 20.0 * u;
 
-        // summary tiles: how many errors, warnings and lines
-        let (mut errs, mut warns, mut total) = (0usize, 0usize, 0usize);
-        for l in self.log_text.lines() {
-            total += 1;
-            if l.contains(" ERROR ") {
-                errs += 1;
-            } else if l.contains(" WARN ") {
-                warns += 1;
-            }
-        }
+        // counters: one wide tile and two small ones
         cx.shift = rise(cx.enter, 2, u);
+        let (errs, warns, total) = self.log_counts;
         let gap = 10.0 * u;
-        let tw = (cw - 2.0 * gap) / 3.0;
-        let tiles = [("Errors", errs, [1.0, 0.27, 0.23, 1.0]), ("Warnings", warns, [1.0, 0.62, 0.04, 1.0]), ("Lines", total, cx.pal.accent)];
-        for (i, (label, n, col)) in tiles.iter().enumerate() {
-            let r = Rect::new(pad + i as f32 * (tw + gap), y, tw, 72.0 * u);
-            cx.card(r);
-            let dot = cx.screen(Rect::new(r.x + 14.0 * u, r.y + 16.0 * u, 8.0 * u, 8.0 * u));
-            cx.scene.list.solid(dot, 4.0 * u, *col);
-            cx.text(Rect::new(r.x + 28.0 * u, r.y + 8.0 * u, tw - 30.0 * u, 24.0 * u), 12.0, dim, Align::Left, label);
-            cx.text(Rect::new(r.x + 14.0 * u, r.y + 32.0 * u, tw - 20.0 * u, 32.0 * u), 24.0, text, Align::Left, &n.to_string());
+        let wide = (cw - gap) * 0.46;
+        let small = (cw - gap - wide - gap) * 0.5;
+        let h = 70.0 * u;
+        let r = Rect::new(pad, y, wide, h);
+        cx.card_r(r, 24.0);
+        cx.text(Rect::new(r.x + 16.0 * u, r.y + 8.0 * u, wide - 24.0 * u, 20.0 * u), 12.0, dim, Align::Left, "Entries");
+        cx.text_b(Rect::new(r.x + 16.0 * u, r.y + 28.0 * u, wide - 24.0 * u, 36.0 * u), 28.0, text, Align::Left, &total.to_string());
+        for (i, (label, n, col)) in [("Errors", errs, [0.93, 0.45, 0.42, 1.0]), ("Warnings", warns, [0.92, 0.74, 0.42, 1.0])].iter().enumerate() {
+            let r = Rect::new(pad + wide + gap + i as f32 * (small + gap), y, small, h);
+            cx.card_r(r, 14.0);
+            let c = if *n > 0 { *col } else { text };
+            cx.text(Rect::new(r.x + 12.0 * u, r.y + 8.0 * u, small - 16.0 * u, 20.0 * u), 11.0, dim, Align::Left, label);
+            cx.text_b(Rect::new(r.x + 12.0 * u, r.y + 28.0 * u, small - 16.0 * u, 36.0 * u), 24.0, c, Align::Left, &n.to_string());
         }
-        y += 72.0 * u + 20.0 * u;
+        y += h + 16.0 * u;
 
         cx.shift = rise(cx.enter, 3, u);
-        let y0 = y;
-        let px = 10.0 * u;
-        let lh = TextSystem::line_height(px);
-        let inner = cw - 32.0 * u;
-        let key = inner as u32;
-        if self.log_wrap.as_ref().map(|w| w.0) != Some(key) {
-            let lines = cx.scene.text.wrap(&self.log_text, px, inner);
-            self.log_wrap = Some((key, lines));
-        }
-        let lines = self.log_wrap.as_ref().map(|w| w.1.clone()).unwrap_or_default();
-        let body_h = lines.len() as f32 * lh + 24.0 * u;
-        cx.card(Rect::new(pad, y0, cw, body_h));
-        // each line gets the colour of the log entry it belongs to: errors red, warnings amber
-        let mut level = 0u8;
-        for (i, range) in lines.iter().enumerate() {
-            let line = self.log_text.get(range.clone()).unwrap_or("");
-            let starts = range.start == 0 || self.log_text.as_bytes().get(range.start - 1) == Some(&b'\n');
-            if starts {
-                level = if line.contains(" ERROR ") || line.starts_with("== LAST CRASH") {
-                    2
-                } else if line.contains(" WARN ") {
-                    1
-                } else {
-                    0
-                };
-            }
-            let ly = y0 + 12.0 * u + i as f32 * lh;
-            let sy = ly - cx.off;
-            if sy + lh < 0.0 || sy > cx.view.h {
-                continue;
-            }
-            let col = match level {
-                2 => [1.0, 0.36, 0.32, 1.0],
-                1 => [1.0, 0.70, 0.18, 1.0],
-                _ => [text[0], text[1], text[2], 0.88],
-            };
-            if level > 0 {
-                let bar = cx.screen(Rect::new(pad + 10.0 * u, ly, 2.5 * u, lh));
-                cx.scene.list.solid(bar, 1.2 * u, col);
-            }
-            cx.text(Rect::new(pad + 18.0 * u, ly, inner, lh), 10.0, col, Align::Left, line);
-        }
-        y0 + body_h
+        self.log_list(cx, pad, cw, y)
     }
 }
 

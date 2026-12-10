@@ -26,21 +26,27 @@ const FLATNESS: f32 = 0.01;
 
 /// Rasterises `glyph` at `px` pixels per em. None for blank glyphs (spaces).
 pub fn rasterize(face: &Face<'_>, glyph: u16, px: f32) -> Option<Bitmap> {
+    rasterize_sheared(face, glyph, px, 0.0)
+}
+
+/// Same, leaning right by `shear` (x grows by shear * y): synthetic italic.
+pub fn rasterize_sheared(face: &Face<'_>, glyph: u16, px: f32, shear: f32) -> Option<Bitmap> {
     let upem = face.units_per_em() as f32;
     if upem <= 0.0 || px <= 0.0 {
         return None;
     }
     let scale = px / upem;
     let bb = face.glyph_bounding_box(GlyphId(glyph))?;
-    let x0 = (bb.x_min as f32 * scale).floor() as i32;
+    let lean = |y: i16| y as f32 * scale * shear;
+    let x0 = (bb.x_min as f32 * scale + lean(bb.y_min).min(lean(bb.y_max)).min(0.0)).floor() as i32;
     let y0 = (bb.y_min as f32 * scale).floor() as i32;
-    let x1 = (bb.x_max as f32 * scale).ceil() as i32;
+    let x1 = (bb.x_max as f32 * scale + lean(bb.y_min).max(lean(bb.y_max)).max(0.0)).ceil() as i32;
     let y1 = (bb.y_max as f32 * scale).ceil() as i32;
     let (w, h) = ((x1 - x0).max(0) as u32, (y1 - y0).max(0) as u32);
     if w == 0 || h == 0 || w > 4096 || h > 4096 {
         return None;
     }
-    let mut sink = Sink::new(w as usize, h as usize, scale, x0 as f32, y1 as f32);
+    let mut sink = Sink::new(w as usize, h as usize, scale, x0 as f32, y1 as f32, shear);
     face.outline_glyph(GlyphId(glyph), &mut sink)?;
     sink.close();
     Some(Bitmap { w, h, left: x0, top: y1, coverage: sink.finish() })
@@ -60,17 +66,18 @@ struct Sink {
     start: (f32, f32),
     pen: (f32, f32),
     open: bool,
+    shear: f32,
 }
 
 impl Sink {
-    fn new(w: usize, h: usize, scale: f32, ox: f32, oy: f32) -> Self {
+    fn new(w: usize, h: usize, scale: f32, ox: f32, oy: f32, shear: f32) -> Self {
         let stride = w + 2;
-        Self { w, h, stride, acc: vec![0.0; stride * h + 2], scale, ox, oy, start: (0.0, 0.0), pen: (0.0, 0.0), open: false }
+        Self { w, h, stride, acc: vec![0.0; stride * h + 2], scale, ox, oy, start: (0.0, 0.0), pen: (0.0, 0.0), open: false, shear }
     }
 
     /// Font units to bitmap pixels (y grows downward).
     fn map(&self, x: f32, y: f32) -> (f32, f32) {
-        (x * self.scale - self.ox, self.oy - y * self.scale)
+        (x * self.scale + y * self.scale * self.shear - self.ox, self.oy - y * self.scale)
     }
 
     fn line(&mut self, to: (f32, f32)) {
