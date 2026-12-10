@@ -20,4 +20,9 @@ pub enum Icon {
     Smile = 13,
     Clipboard = 14,
     Arrow = 15,
+    Play = 16,
+    Pause = 17,
+    Bell = 18,
+    Bars = 19,
+    Video = 20,
 }

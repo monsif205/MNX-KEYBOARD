@@ -13,6 +13,7 @@ use crate::palette::Palette;
 use crate::settings::{self, Theme};
 use crate::update::{self, State};
 use mnx_glass::anim::Spring;
+use mnx_glass::ui::largetitle;
 use mnx_glass::app::{FrameInput, GlassApp};
 use mnx_glass::glass::{Appearance, GlassMaterial, SceneInput};
 use mnx_glass::input::{Phase, Touch};
@@ -27,6 +28,7 @@ const TABS: &[Tab] = &[Tab { icon: Icon::Home, label: "Home" }, Tab { icon: Icon
 const LOG_VIEW: u64 = 14 * 1024;
 const REPO: &str = "monsif205/MNX-KEYBOARD";
 
+const PAGE_TITLES: [&str; 4] = ["MNX Keyboard", "Look", "System", "Logs"];
 const HOME: usize = 0;
 const LOOK: usize = 1;
 const SYSTEM: usize = 2;
@@ -70,6 +72,18 @@ pub struct SettingsApp {
     log_wrap: Option<(u32, Vec<std::ops::Range<usize>>)>,
     /// A short message above the tab bar and how long it stays.
     toast: Option<(String, f32)>,
+    /// Page change: slide spring (1 = a full push to the side) and the page shown last frame.
+    slide: Spring,
+    shown_page: usize,
+    /// Seconds since the page appeared (drives the staggered entrance).
+    enter: f32,
+    /// Recent frame times in ms for the live graph, newest last.
+    frames: [f32; 36],
+    /// Words the keyboard has learned (from its file).
+    words: usize,
+    /// Memory in use, read once a second.
+    ram: u64,
+    ram_sec: u32,
 }
 
 impl SettingsApp {
@@ -104,6 +118,13 @@ impl SettingsApp {
             cache_size: 0,
             log_wrap: None,
             toast: None,
+            slide: Spring::ios(0.0, 0.5, 0.86),
+            shown_page: 0,
+            enter: 0.0,
+            frames: [0.0; 36],
+            words: 0,
+            ram: 0,
+            ram_sec: u32::MAX,
         };
         app.refresh_info();
         app
@@ -113,6 +134,7 @@ impl SettingsApp {
         self.has_crash = applog::crash_report().is_some();
         self.log_size = applog::size();
         self.cache_size = mnx_glass::vk::cache::size();
+        self.words = std::fs::read_to_string(self.host.data_dir().join("learned.txt")).map_or(0, |t| t.lines().filter(|l| l.starts_with("w\t")).count());
     }
 
     /// The activity came back to the front: the user may have changed system settings.
@@ -238,11 +260,20 @@ struct Ctx<'a> {
     touches: &'a [Touch],
     tap: Option<(f32, f32)>,
     held: Option<(f32, f32)>,
+    /// Seconds since start (for things that breathe).
+    t: f32,
+    /// Sideways slide while pages change, in pixels.
+    dx: f32,
+    /// Extra downward shift for the block being drawn (entrance rise).
+    shift: f32,
+    /// Seconds since the page appeared, and the next block number (entrance order).
+    enter: f32,
+    blk: usize,
 }
 
 impl Ctx<'_> {
     fn screen(&self, r: Rect) -> Rect {
-        r.offset(0.0, -self.off)
+        r.offset(self.dx, self.shift - self.off)
     }
 
     fn tapped(&self, r: Rect) -> bool {
@@ -253,16 +284,6 @@ impl Ctx<'_> {
         [self.pal.text[0], self.pal.text[1], self.pal.text[2], self.pal.text[3] * 0.62]
     }
 
-    fn card_glass(&self, h: f32) -> GlassMaterial {
-        let mut tint = self.pal.letter;
-        tint[3] = (tint[3] * 0.8).min(1.0);
-        let mut m = self.pal.key_glass(h, tint);
-        m.radius = 20.0 * self.u;
-        m.band = 12.0 * self.u;
-        m.refraction = 8.0 * self.u;
-        m.blur = 0.30;
-        m
-    }
 
     /// Grouped-list cell as in iOS: a solid rounded block (secondarySystemGroupedBackground),
     /// #1C1C1E on dark and white on light. Glass is kept for the bar and the controls.
@@ -421,6 +442,19 @@ impl GlassApp for SettingsApp {
             TabEvent::None => {}
         }
         let page = self.tabs.selected;
+        if page != self.shown_page {
+            // iOS push: the new page arrives from the side on a spring
+            let dir = if page > self.shown_page { 1.0 } else { -1.0 };
+            self.slide.value = dir * 0.30;
+            self.slide.velocity = 0.0;
+            self.shown_page = page;
+            self.enter = 0.0;
+        }
+        self.slide.set_target(0.0);
+        self.slide.step(dt);
+        self.enter += dt;
+        self.frames.rotate_left(1);
+        self.frames[35] = (dt * 1000.0).clamp(0.0, 60.0);
         let view = Rect::new(0.0, 0.0, w, bar_area.y - 6.0 * u);
         let slider_busy = self.sliders.iter().any(|s| s.is_dragging());
         let content_h = self.heights[page];
@@ -435,10 +469,12 @@ impl GlassApp for SettingsApp {
         pal.backdrop.apply(&mut scene.uniforms);
         scene.uniforms.begin_group(0.0);
 
+        let moving = self.slide.value.abs() > 0.02;
+        let tap = tap.filter(|_| !moving);
         let tap_c = tap.map(|(x, y)| (x, y + off));
         let held_c = self.down.map(|(_, x, y)| (x, y + off));
-        let mut cx = Ctx { scene, pal, u, off, view, dt, touches: input.touches, tap: tap_c, held: held_c };
-        let top = 52.0 * u;
+        let mut cx = Ctx { scene, pal, u, off, view, dt, touches: input.touches, tap: tap_c, held: held_c, t: input.time, dx: self.slide.value * w, shift: 0.0, enter: self.enter, blk: 0 };
+        let top = 0.0;
         let end = match page {
             HOME => self.home_page(&mut cx, top, pad, cw),
             LOOK => self.look_page(&mut cx, top, pad, cw),
@@ -453,6 +489,13 @@ impl GlassApp for SettingsApp {
             self.scrolls[LOGS].offset = max;
         }
         let pal = cx.pal;
+        cx.dx = 0.0;
+        cx.shift = 0.0;
+
+        // the title moves up into a small floating pill when the page scrolls
+        let look_bar = if k > 0.5 { Appearance::Light } else { Appearance::Dark };
+        let pill_glass = GlassMaterial::appearance(look_bar);
+        largetitle::draw_bar(cx.scene, w, u, off, PAGE_TITLES[page], &pill_glass, pal.text);
 
         // floating tab bar above the page, and the toast above it
         // the bar uses the library's iOS glass: milky and bright on light, smoky on dark
@@ -472,7 +515,7 @@ impl GlassApp for SettingsApp {
     fn animating(&self) -> bool {
         // the render thread sleeps when the activity is hidden; with motion off the page only
         // redraws while something moves
-        settings::get().motion || self.settle > 0.0 || self.toast.is_some()
+        settings::get().motion || self.settle > 0.0 || self.toast.is_some() || self.slide.value.abs() > 0.001 || self.enter < 1.4
     }
 
     fn back(&mut self) -> bool {
@@ -484,7 +527,16 @@ impl GlassApp for SettingsApp {
     }
 }
 
+mod home;
+
 const ROW: f32 = 52.0;
+
+/// Entrance of the `i`-th block of a page: it rises into place, one after another.
+fn rise(enter: f32, i: usize, u: f32) -> f32 {
+    let t = ((enter - i as f32 * 0.06) / 0.55).clamp(0.0, 1.0);
+    let e = 1.0 - (1.0 - t).powi(3);
+    (1.0 - e) * 26.0 * u
+}
 
 fn rule(cx: &mut Ctx, x: f32, y: f32, w: f32) {
     let r = cx.screen(Rect::new(x, y, w, 1.0));
@@ -493,19 +545,28 @@ fn rule(cx: &mut Ctx, x: f32, y: f32, w: f32) {
 
 fn section(cx: &mut Ctx, pad: f32, y: f32, title: &str) -> f32 {
     let u = cx.u;
+    cx.shift = rise(cx.enter, cx.blk, u);
+    cx.blk += 1;
     let c = cx.dim();
     cx.text(Rect::new(pad + 8.0 * u, y, 260.0 * u, 20.0 * u), 12.0, c, Align::Left, &title.to_uppercase());
     y + 22.0 * u
 }
 
-/// Big page title and a quiet line under it. Returns the y below.
-fn title(cx: &mut Ctx, pad: f32, cw: f32, y: f32, head: &str, sub: &str) -> f32 {
+/// Big page title (iOS large title): it scrolls at half speed and fades, and the page hands
+/// over to the small floating title. Returns the y where the page content starts.
+fn title(cx: &mut Ctx, _pad: f32, _cw: f32, _y: f32, head: &str, sub: &str) -> f32 {
     let u = cx.u;
+    let w = cx.view.w;
     let text = cx.pal.text;
     let dim = cx.dim();
-    cx.text(Rect::new(pad + 6.0 * u, y, cw, 36.0 * u), 28.0, text, Align::Left, head);
-    cx.text(Rect::new(pad + 6.0 * u, y + 38.0 * u, cw, 20.0 * u), 13.0, dim, Align::Left, sub);
-    y + 72.0 * u
+    largetitle::draw_large(cx.scene, w, u, cx.off, head, text);
+    let a = (1.0 - largetitle::collapse(cx.off, u) * 1.6).clamp(0.0, 1.0);
+    if a > 0.0 {
+        let y = (largetitle::TOP + 46.0) * u - cx.off.max(0.0) * 0.55 + (-cx.off).max(0.0);
+        let col = [dim[0], dim[1], dim[2], dim[3] * a];
+        cx.scene.label(Rect::new(20.0 * u + cx.dx, y, w - 40.0 * u, 20.0 * u), TextStyle::new(13.0 * u, col).align(Align::Left), sub);
+    }
+    (largetitle::TOP + 84.0) * u
 }
 
 impl SettingsApp {
@@ -540,83 +601,6 @@ impl SettingsApp {
         let glass = cx.pal.key_glass(32.0 * u, [1.0, 1.0, 1.0, 0.3]);
         t.draw(&mut cx.scene.list, area, u, cx.pal.accent, &glass);
         flip
-    }
-
-    // ---- Home ------------------------------------------------------------
-
-    fn home_page(&mut self, cx: &mut Ctx, top: f32, pad: f32, cw: f32) -> f32 {
-        let u = cx.u;
-        let text = cx.pal.text;
-        let dim = cx.dim();
-        let ver = version_text();
-        let mut y = title(cx, pad, cw, top, "MNX Keyboard", &format!("Liquid glass keyboard  {ver}  -  by Monsif biy"));
-
-        y = section(cx, pad, y, "Setup");
-        cx.card(Rect::new(pad, y, cw, 2.0 * ROW * u));
-        let r = Self::row(cx, pad, cw, y, 0, if self.enabled { "Keyboard is enabled" } else { "Keyboard is off" });
-        cx.dot(pad + cw - 20.0 * u, r.y + r.h * 0.5, self.enabled);
-        if !self.enabled && Self::pill_at(cx, r, 40.0, 78.0, "Enable", true) {
-            self.host.open_ime_settings();
-        }
-        let r = Self::row(cx, pad, cw, y, 1, if self.selected { "In use" } else { "Not selected" });
-        cx.dot(pad + cw - 20.0 * u, r.y + r.h * 0.5, self.selected);
-        if !self.selected && Self::pill_at(cx, r, 40.0, 78.0, "Choose", self.enabled) {
-            self.host.show_ime_picker();
-        }
-        y += 2.0 * ROW * u + 20.0 * u;
-
-        y = section(cx, pad, y, "Update");
-        let state = self.shown.clone();
-        let tall = matches!(state, State::Downloading { .. });
-        let card_h = ROW * u + if tall { 74.0 } else { 60.0 } * u;
-        cx.card(Rect::new(pad, y, cw, card_h));
-        let r = Self::row(cx, pad, cw, y, 0, "Installed version");
-        cx.text(Rect::new(r.x, r.y, r.w - 16.0 * u, r.h), 14.0, dim, Align::Right, &ver);
-        let row = Rect::new(pad, y + ROW * u, cw, card_h - ROW * u);
-        rule(cx, pad + 14.0 * u, row.y, cw - 28.0 * u);
-        let line = |cx: &mut Ctx, s: &str| cx.text(Rect::new(row.x + 16.0 * u, row.y + 2.0 * u, cw - 130.0 * u, 36.0 * u), 13.5, text, Align::Left, s);
-        let slot = Rect::new(row.x + row.w - 100.0 * u, row.y + 2.0 * u, 88.0 * u, 32.0 * u);
-        match state {
-            State::Idle | State::UpToDate | State::Failed(_) => {
-                let msg = match &state {
-                    State::UpToDate => "You have the latest version",
-                    State::Failed(_) => "Could not check. Try again",
-                    _ => "Look for a newer version",
-                };
-                line(cx, msg);
-                if cx.pill(slot, "Check", true) {
-                    update::check(self.updates.clone(), crate::BUILD);
-                }
-            }
-            State::Checking => line(cx, "Checking..."),
-            State::Available(rel) => {
-                line(cx, &format!("Build {} is ready  {}", rel.build, size_text(rel.size)));
-                if cx.pill(slot, "Download", true) {
-                    update::download(self.updates.clone(), rel, self.host.data_dir());
-                }
-            }
-            State::Downloading { done, total } => {
-                let pct = if total > 0 { done as f32 / total as f32 } else { 0.0 };
-                line(cx, &format!("Downloading  {}%", (pct * 100.0) as u32));
-                cx.bar(Rect::new(row.x + 16.0 * u, row.y + 46.0 * u, cw - 32.0 * u, 6.0 * u), pct);
-            }
-            State::Ready(path) => {
-                if self.host.can_install() {
-                    line(cx, "Downloaded and verified");
-                    if cx.pill(slot, "Install", true) {
-                        self.host.install(&path);
-                    }
-                } else {
-                    line(cx, "Allow installs from this app first");
-                    if cx.pill(slot, "Allow", true) {
-                        self.host.open_install_permission();
-                    }
-                }
-            }
-        }
-        y += card_h + 24.0 * u;
-        cx.text(Rect::new(pad, y, cw, 20.0 * u), 12.0, dim, Align::Center, "Made with Rust and mnx-glass");
-        y + 24.0 * u
     }
 
     // ---- Look ------------------------------------------------------------
@@ -850,10 +834,35 @@ impl SettingsApp {
         }
         y += rows as f32 * ROW * u + 20.0 * u;
 
+        // summary tiles: how many errors, warnings and lines
+        let (mut errs, mut warns, mut total) = (0usize, 0usize, 0usize);
+        for l in self.log_text.lines() {
+            total += 1;
+            if l.contains(" ERROR ") {
+                errs += 1;
+            } else if l.contains(" WARN ") {
+                warns += 1;
+            }
+        }
+        cx.shift = rise(cx.enter, 2, u);
+        let gap = 10.0 * u;
+        let tw = (cw - 2.0 * gap) / 3.0;
+        let tiles = [("Errors", errs, [1.0, 0.27, 0.23, 1.0]), ("Warnings", warns, [1.0, 0.62, 0.04, 1.0]), ("Lines", total, cx.pal.accent)];
+        for (i, (label, n, col)) in tiles.iter().enumerate() {
+            let r = Rect::new(pad + i as f32 * (tw + gap), y, tw, 72.0 * u);
+            cx.card(r);
+            let dot = cx.screen(Rect::new(r.x + 14.0 * u, r.y + 16.0 * u, 8.0 * u, 8.0 * u));
+            cx.scene.list.solid(dot, 4.0 * u, *col);
+            cx.text(Rect::new(r.x + 28.0 * u, r.y + 8.0 * u, tw - 30.0 * u, 24.0 * u), 12.0, dim, Align::Left, label);
+            cx.text(Rect::new(r.x + 14.0 * u, r.y + 32.0 * u, tw - 20.0 * u, 32.0 * u), 24.0, text, Align::Left, &n.to_string());
+        }
+        y += 72.0 * u + 20.0 * u;
+
+        cx.shift = rise(cx.enter, 3, u);
         let y0 = y;
         let px = 10.0 * u;
         let lh = TextSystem::line_height(px);
-        let inner = cw - 24.0 * u;
+        let inner = cw - 32.0 * u;
         let key = inner as u32;
         if self.log_wrap.as_ref().map(|w| w.0) != Some(key) {
             let lines = cx.scene.text.wrap(&self.log_text, px, inner);
@@ -862,15 +871,35 @@ impl SettingsApp {
         let lines = self.log_wrap.as_ref().map(|w| w.1.clone()).unwrap_or_default();
         let body_h = lines.len() as f32 * lh + 24.0 * u;
         cx.card(Rect::new(pad, y0, cw, body_h));
-        let ink = [text[0], text[1], text[2], 0.9];
+        // each line gets the colour of the log entry it belongs to: errors red, warnings amber
+        let mut level = 0u8;
         for (i, range) in lines.iter().enumerate() {
+            let line = self.log_text.get(range.clone()).unwrap_or("");
+            let starts = range.start == 0 || self.log_text.as_bytes().get(range.start - 1) == Some(&b'\n');
+            if starts {
+                level = if line.contains(" ERROR ") || line.starts_with("== LAST CRASH") {
+                    2
+                } else if line.contains(" WARN ") {
+                    1
+                } else {
+                    0
+                };
+            }
             let ly = y0 + 12.0 * u + i as f32 * lh;
             let sy = ly - cx.off;
             if sy + lh < 0.0 || sy > cx.view.h {
                 continue;
             }
-            let line = self.log_text.get(range.clone()).unwrap_or("");
-            cx.text(Rect::new(pad + 12.0 * u, ly, inner, lh), 10.0, ink, Align::Left, line);
+            let col = match level {
+                2 => [1.0, 0.36, 0.32, 1.0],
+                1 => [1.0, 0.70, 0.18, 1.0],
+                _ => [text[0], text[1], text[2], 0.88],
+            };
+            if level > 0 {
+                let bar = cx.screen(Rect::new(pad + 10.0 * u, ly, 2.5 * u, lh));
+                cx.scene.list.solid(bar, 1.2 * u, col);
+            }
+            cx.text(Rect::new(pad + 18.0 * u, ly, inner, lh), 10.0, col, Align::Left, line);
         }
         y0 + body_h
     }

@@ -13,6 +13,20 @@ pub struct Spring {
 const STEP: f32 = 1.0 / 240.0;
 
 impl Spring {
+    /// iOS style: `response` seconds for one oscillation, `damping` 1.0 = no overshoot.
+    pub fn ios(value: f32, response: f32, damping: f32) -> Self {
+        let w = std::f32::consts::TAU / response.max(0.05);
+        Self::new(value, w * w, 2.0 * damping * w)
+    }
+
+    pub fn smooth(value: f32) -> Self {
+        Self::ios(value, 0.5, 1.0)
+    }
+
+    pub fn bouncy(value: f32) -> Self {
+        Self::ios(value, 0.5, 0.7)
+    }
+
     pub fn new(value: f32, stiffness: f32, damping: f32) -> Self {
         Self { value, velocity: 0.0, target: value, stiffness, damping }
     }

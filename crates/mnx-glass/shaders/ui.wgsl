@@ -281,6 +281,31 @@ fn icon_field(id: u32, p: vec2<f32>) -> f32 {
             d = min(d, sd_seg(p, vec2<f32>(-0.3, 0.45), vec2<f32>(0.18, 0.45)));
             return d - w * 0.75;
         }
+        case 16u: {
+            return sd_seg(p, vec2<f32>(-0.4, -0.6), vec2<f32>(0.65, 0.0)) - 0.2;
+        }
+        case 17u: {
+            return sd_seg(p, vec2<f32>(-0.34, -0.6), vec2<f32>(-0.34, 0.6)) - 0.2;
+        }
+        case 18u: { // bell
+            var d = select(1e3, abs(length(p - vec2<f32>(0.0, -0.1)) - 0.5), p.y < -0.1);
+            d = min(d, sd_seg(p, vec2<f32>(-0.5, -0.1), vec2<f32>(-0.64, 0.5)));
+            d = min(d, sd_seg(p, vec2<f32>(0.5, -0.1), vec2<f32>(0.64, 0.5)));
+            d = min(d, sd_seg(p, vec2<f32>(-0.7, 0.52), vec2<f32>(0.7, 0.52)));
+            return min(d - w, length(p - vec2<f32>(0.0, 0.8)) - 0.15);
+        }
+        case 19u: { // bars
+            var d = sd_seg(p, vec2<f32>(-0.55, 0.7), vec2<f32>(-0.55, 0.0));
+            d = min(d, sd_seg(p, vec2<f32>(0.0, 0.7), vec2<f32>(0.0, -0.7)));
+            d = min(d, sd_seg(p, vec2<f32>(0.55, 0.7), vec2<f32>(0.55, -0.3)));
+            return d - 0.17;
+        }
+        case 20u: { // video camera
+            var d = abs(sd_rrect(p - vec2<f32>(-0.18, 0.0), vec2<f32>(0.52, 0.4), 0.12));
+            d = min(d, sd_seg(p, vec2<f32>(0.42, -0.08), vec2<f32>(0.8, -0.34)));
+            d = min(d, sd_seg(p, vec2<f32>(0.8, -0.34), vec2<f32>(0.8, 0.34)));
+            return min(d, sd_seg(p, vec2<f32>(0.8, 0.34), vec2<f32>(0.42, 0.08))) - w;
+        }
         default: { // heart-ish dot
             return length(p) - 0.4;
         }
@@ -354,6 +379,14 @@ fn icon_filled(id: u32, p: vec2<f32>) -> f32 {
             let head = length(p - vec2<f32>(0.0, -0.42)) - 0.36;
             let body = max(length(p - vec2<f32>(0.0, 1.0)) - 0.78, p.y - 0.86);
             return min(head, body);
+        }
+        case 16u: {
+            let a = (0.7 * (p.x + 0.5) - 1.25 * (p.y + 0.7)) / 1.4326;
+            let b = (0.7 * (p.x + 0.5) + 1.25 * (p.y - 0.7)) / 1.4326;
+            return max(max(-0.5 - p.x, max(a, b)), -9.0) - 0.07;
+        }
+        case 17u: {
+            return min(sd_rrect(p - vec2<f32>(-0.34, 0.0), vec2<f32>(0.2, 0.68), 0.09), sd_rrect(p - vec2<f32>(0.34, 0.0), vec2<f32>(0.2, 0.68), 0.09));
         }
         default: {
             return icon_field(id, p) - 0.045;

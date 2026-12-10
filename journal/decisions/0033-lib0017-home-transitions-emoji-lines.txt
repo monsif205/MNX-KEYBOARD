@@ -1,0 +1,17 @@
+0033 - Library 0017 merged, new Home, page transitions, emoji seam fix (Monsif biy)
+
+1. Lib 0017: Spring::ios (response/damping like SwiftUI), Navigator uses it, ui/largetitle,
+   grouped, notifier, player, media/video. His icon ids 9..13 clash with ours, so Play, Pause,
+   Bell, Bars, Video are 16..20 (shader cases remapped, filled play/pause added).
+   Not ported (ours is ahead): text, platform, vk, glass files.
+2. App: large title that scrolls at half speed and hands over to a small floating pill;
+   pages push in from the side on Spring::ios(0.5, 0.86); every block rises in one after
+   the other (rise(), 0.06 s apart).
+3. Home: status card (floating glass keys, breathing ring, one button for the next step),
+   live tiles (memory, learned words, build), frame-time graph, shortcuts, setup, update.
+4. Logs: error/warning/line counters; each entry coloured by level with a side bar.
+5. Emoji: each picture is stored with one transparent pixel all round and sampled half a
+   texel inside. The atlas gutter held old glyph pixels; linear sampling drew them as thin
+   lines between emoji.
+Not done: Android video decoder in the lib; glass look vs the lib demo (needs a side by side
+screenshot); Arabic letter folding (alef variants) in the predictor.

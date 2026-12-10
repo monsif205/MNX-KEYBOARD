@@ -102,9 +102,23 @@ impl EmojiPanel {
             if rgba.len() != (px * px * 4) as usize {
                 return None;
             }
-            let (x, y) = scene.atlas.alloc_glyph(px, px)?;
-            scene.atlas.queue(x, y, px, px, rgba);
-            Some(scene.atlas.uv(x, y, px, px))
+            // one transparent pixel all round: the atlas may hold older pictures or text there,
+            // and linear sampling at the edge would draw them as thin lines between emoji
+            let n = px as usize;
+            let side = n + 2;
+            let (x, y) = scene.atlas.alloc_glyph(side as u32, side as u32)?;
+            let mut padded = vec![0u8; side * side * 4];
+            for row in 0..n {
+                let from = row * n * 4;
+                let to = ((row + 1) * side + 1) * 4;
+                padded[to..to + n * 4].copy_from_slice(&rgba[from..from + n * 4]);
+            }
+            scene.atlas.queue(x, y, side as u32, side as u32, padded);
+            let mut uv = scene.atlas.uv(x + 1, y + 1, px, px);
+            // stay half a texel inside the picture
+            let half = 0.5 / scene.atlas.size() as f32;
+            uv = [uv[0] + half, uv[1] + half, uv[2] - half, uv[3] - half];
+            Some(uv)
         })();
         // a full band is retried after the text cache restarts it
         if uv.is_some() || !scene.atlas.glyphs_full {

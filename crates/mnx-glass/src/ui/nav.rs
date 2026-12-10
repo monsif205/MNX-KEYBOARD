@@ -18,7 +18,7 @@ pub struct Navigator {
 
 impl Default for Navigator {
     fn default() -> Self {
-        Self { depth: 0, pos: Spring::snappy(0.0), drag: None }
+        Self { depth: 0, pos: Spring::ios(0.0, 0.42, 0.92), drag: None }
     }
 }
 
