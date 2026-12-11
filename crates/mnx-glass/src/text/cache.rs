@@ -40,11 +40,19 @@ impl GlyphCache {
 fn raster(fonts: &FontSet, atlas: &mut Atlas, face: u8, glyph: u16, px: f32, italic: bool) -> Option<Glyph> {
     let shear = if italic && face == 0 { 0.21 } else { 0.0 };
     let bmp = raster::rasterize_sheared(&fonts.faces.get(face as usize)?.shaper, glyph, px, shear)?;
-    let (x, y) = atlas.alloc_glyph(bmp.w, bmp.h)?;
-    let mut rgba = Vec::with_capacity(bmp.coverage.len() * 4);
-    for a in bmp.coverage {
-        rgba.extend_from_slice(&[255, 255, 255, a]);
+    // one empty pixel all round: linear sampling at a glyph's edge must not pick up the
+    // neighbour, or thin lines show between letters (worse while a size is animating)
+    let (w, h) = (bmp.w as usize, bmp.h as usize);
+    let (pw, ph) = (w + 2, h + 2);
+    let (x, y) = atlas.alloc_glyph(pw as u32, ph as u32)?;
+    let mut rgba = vec![0u8; pw * ph * 4];
+    for row in 0..h {
+        for col in 0..w {
+            let o = ((row + 1) * pw + col + 1) * 4;
+            rgba[o..o + 4].copy_from_slice(&[255, 255, 255, bmp.coverage[row * w + col]]);
+        }
     }
-    atlas.queue(x, y, bmp.w, bmp.h, rgba);
-    Some(Glyph { uv: atlas.uv(x, y, bmp.w, bmp.h), w: bmp.w as f32, h: bmp.h as f32, left: bmp.left as f32, top: bmp.top as f32 })
+    atlas.queue(x, y, pw as u32, ph as u32, rgba);
+    let uv = atlas.uv(x + 1, y + 1, bmp.w, bmp.h);
+    Some(Glyph { uv, w: bmp.w as f32, h: bmp.h as f32, left: bmp.left as f32, top: bmp.top as f32 })
 }

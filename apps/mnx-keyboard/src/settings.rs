@@ -38,11 +38,15 @@ pub struct Settings {
     pub frost: u8,
     pub bend: u8,
     pub shine: u8,
+    /// 0 = clear liquid glass, 1 = frosted glass (strong blur, almost no bending).
+    pub style: u8,
+    /// Key corner roundness, 0..=100.
+    pub round: u8,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, accent: 1, wall_dim: 30, frost: 35, bend: 50, shine: 50 }
+        Self { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, accent: 1, wall_dim: 30, frost: 35, bend: 50, shine: 50, style: 0, round: 50 }
     }
 }
 
@@ -51,7 +55,7 @@ struct State {
     value: Settings,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { dir: None, value: Settings { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, accent: 1, wall_dim: 30, frost: 35, bend: 50, shine: 50 } });
+static STATE: Mutex<State> = Mutex::new(State { dir: None, value: Settings { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, accent: 1, wall_dim: 30, frost: 35, bend: 50, shine: 50, style: 0, round: 50 } });
 
 fn parse(text: &str) -> Settings {
     let mut s = Settings::default();
@@ -77,6 +81,8 @@ fn parse(text: &str) -> Settings {
             "frost" => s.frost = v.trim().parse().unwrap_or(35).min(100),
             "bend" => s.bend = v.trim().parse().unwrap_or(50).min(100),
             "shine" => s.shine = v.trim().parse().unwrap_or(50).min(100),
+            "style" => s.style = v.trim().parse().unwrap_or(0).min(1),
+            "round" => s.round = v.trim().parse().unwrap_or(50).min(100),
             _ => {}
         }
     }
@@ -89,7 +95,7 @@ fn render(s: &Settings) -> String {
         Theme::Dark => "dark",
         Theme::Light => "light",
     };
-    format!("theme={theme}\nhaptics={}\nlogs={}\ncache={}\nblur={}\nmotion={}\nbg={}\naccent={}\nwall_dim={}\nfrost={}\nbend={}\nshine={}\n", s.haptics as u8, s.logs as u8, s.cache as u8, s.blur as u8, s.motion as u8, s.bg, s.accent, s.wall_dim, s.frost, s.bend, s.shine)
+    format!("theme={theme}\nhaptics={}\nlogs={}\ncache={}\nblur={}\nmotion={}\nbg={}\naccent={}\nwall_dim={}\nfrost={}\nbend={}\nshine={}\nstyle={}\nround={}\n", s.haptics as u8, s.logs as u8, s.cache as u8, s.blur as u8, s.motion as u8, s.bg, s.accent, s.wall_dim, s.frost, s.bend, s.shine, s.style, s.round)
 }
 
 /// Loads the settings from `dir` (defaults when absent) and remembers the folder.
@@ -134,7 +140,7 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let s = Settings { theme: Theme::Dark, haptics: false, logs: true, cache: false, blur: false, motion: false, bg: 2, accent: 0, wall_dim: 55, frost: 70, bend: 20, shine: 90 };
+        let s = Settings { theme: Theme::Dark, haptics: false, logs: true, cache: false, blur: false, motion: false, bg: 2, accent: 0, wall_dim: 55, frost: 70, bend: 20, shine: 90, style: 1, round: 80 };
         assert_eq!(parse(&render(&s)), s);
     }
 

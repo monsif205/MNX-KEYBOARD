@@ -22,6 +22,7 @@ use mnx_glass::ui::{Icon, Rect, Scroll, Segmented, Slider, Tab, TabBar, TabEvent
 use std::sync::Arc;
 
 const THEMES: &[&str] = &["Auto", "Dark", "Light"];
+const STYLES: &[&str] = &["Liquid", "Frosted"];
 const BGS: &[&str] = &["Black", "Aurora", "Photo"];
 const TABS: &[Tab] = &[Tab { icon: Icon::Home, label: "Home" }, Tab { icon: Icon::Drop, label: "Look" }, Tab { icon: Icon::Sliders, label: "System" }, Tab { icon: Icon::Grid, label: "Logs" }];
 /// Bytes of log text shown on the Logs page and sent in a report.
@@ -52,8 +53,9 @@ pub struct SettingsApp {
     mode_ready: bool,
     theme: Segmented,
     toggles: [Toggle; 5],
-    sliders: [Slider; 3],
+    sliders: [Slider; 4],
     bgseg: Segmented,
+    styleseg: Segmented,
     wall_dim: Slider,
     /// Waiting for the picture chooser: the photo file stamp before it opened.
     picking: Option<u64>,
@@ -104,8 +106,9 @@ impl SettingsApp {
             mode_ready: false,
             theme: Segmented::new(THEMES, theme_index(s.theme)),
             toggles: [Toggle::new(s.haptics), Toggle::new(s.cache), Toggle::new(s.logs), Toggle::new(s.blur), Toggle::new(s.motion)],
-            sliders: [Slider::new("Frost", 0.0, 100.0, s.frost as f32, 0), Slider::new("Bend", 0.0, 100.0, s.bend as f32, 0), Slider::new("Shine", 0.0, 100.0, s.shine as f32, 0)],
+            sliders: [Slider::new("Frost", 0.0, 100.0, s.frost as f32, 0), Slider::new("Bend", 0.0, 100.0, s.bend as f32, 0), Slider::new("Shine", 0.0, 100.0, s.shine as f32, 0), Slider::new("Corners", 0.0, 100.0, s.round as f32, 0)],
             bgseg: Segmented::new(BGS, s.bg as usize),
+            styleseg: Segmented::new(STYLES, s.style as usize),
             wall_dim: Slider::new("Dim", 0.0, 100.0, s.wall_dim as f32, 0),
             picking: None,
             updates: update::shared(),
@@ -280,6 +283,8 @@ struct Ctx<'a> {
     dx: f32,
     /// Extra downward shift for the block being drawn (entrance rise).
     shift: f32,
+    /// Left edge of the page column (landscape centres it).
+    col_x: f32,
     /// Seconds since the page appeared, and the next block number (entrance order).
     enter: f32,
     blk: usize,
@@ -390,7 +395,10 @@ impl Ctx<'_> {
 impl GlassApp for SettingsApp {
     fn frame(&mut self, input: &FrameInput, scene: &mut SceneInput) {
         let (w, h) = (input.width as f32, input.height as f32);
-        let u = w / 360.0;
+        // units follow the short side, so landscape is not a giant portrait; the page is a centred column
+        let u = w.min(h) / 360.0;
+        let colw = w.min(560.0 * u);
+        let x0 = (w - colw) * 0.5;
         let dt = input.dt;
         scene.text.set_arabic(true);
         if let Some(before) = self.picking {
@@ -458,11 +466,12 @@ impl GlassApp for SettingsApp {
         }
 
         self.view_h = h;
-        let pad = 16.0 * u;
-        let cw = w - 2.0 * pad;
+        let pad = x0 + 16.0 * u;
+        let cw = colw - 32.0 * u;
         // the floating bar: its position, and the part of the screen the page may use
         let bar_h = TabBar::height(u);
-        let bar_area = TabBar::place(w, h, u);
+        let mut bar_area = TabBar::place(colw, h, u);
+        bar_area.x += x0;
         let before = self.tabs.selected;
         match self.tabs.update(input.touches, bar_area, dt) {
             TabEvent::Selected(i) => {
@@ -504,7 +513,7 @@ impl GlassApp for SettingsApp {
         let tap = tap.filter(|_| !moving);
         let tap_c = tap.map(|(x, y)| (x, y + off));
         let held_c = self.down.map(|(_, x, y)| (x, y + off));
-        let mut cx = Ctx { scene, pal, u, off, view, dt, touches: input.touches, tap: tap_c, held: held_c, t: input.time, dx: self.slide.value * w, shift: 0.0, enter: self.enter, blk: 0 };
+        let mut cx = Ctx { scene, pal, u, off, view, dt, touches: input.touches, tap: tap_c, held: held_c, t: input.time, dx: self.slide.value * w, shift: 0.0, col_x: x0, enter: self.enter, blk: 0 };
         let top = 0.0;
         let end = match page {
             HOME => self.home_page(&mut cx, top, pad, cw),
@@ -525,16 +534,16 @@ impl GlassApp for SettingsApp {
 
         // the title moves up into a small floating pill when the page scrolls
         let look_bar = if k > 0.5 { Appearance::Light } else { Appearance::Dark };
-        let pill_glass = GlassMaterial::ios_clear(look_bar);
+        let pill_glass = GlassMaterial::bar(look_bar, settings::get().style);
         // content never runs under the status bar; the pill sits just below it
         let safe = SAFE * u;
         cx.scene.list.solid(Rect::new(0.0, 0.0, w, safe), 0.0, [page_col[0], page_col[1], page_col[2], 1.0]);
-        float_bar(cx.scene, w, u, off, PAGE_TITLES[page], &pill_glass, pal.text);
+        float_bar(cx.scene, w, x0, u, off, PAGE_TITLES[page], &pill_glass, pal.text);
 
         // floating tab bar above the page, and the toast above it
         // the bar uses the library's iOS glass: milky and bright on light, smoky on dark
         let look = if k > 0.5 { Appearance::Light } else { Appearance::Dark };
-        let bar_glass = GlassMaterial::ios_clear(look);
+        let bar_glass = GlassMaterial::bar(look, settings::get().style);
         self.tabs.draw(&mut cx.scene.list, bar_area, u, &bar_glass);
         if let Some((msg, t)) = &self.toast {
             let a = (*t / 0.4).clamp(0.0, 1.0);
@@ -568,7 +577,7 @@ const ROW: f32 = 52.0;
 
 /// The small title pill grows out of the large title itself: the glass forms around the big
 /// word, then the word shrinks and the glass glides to its resting place under the status bar.
-fn float_bar(scene: &mut SceneInput, w: f32, u: f32, offset: f32, title: &str, m: &GlassMaterial, ink: [f32; 4]) {
+fn float_bar(scene: &mut SceneInput, w: f32, col_x: f32, u: f32, offset: f32, title: &str, m: &GlassMaterial, ink: [f32; 4]) {
     let c = largetitle::collapse(offset, u);
     let k = ((c - 0.25) / 0.75).clamp(0.0, 1.0);
     if k <= 0.0 {
@@ -577,7 +586,7 @@ fn float_bar(scene: &mut SceneInput, w: f32, u: f32, offset: f32, title: &str, m
     let e = k * k * (3.0 - 2.0 * k);
     // where the large title is right now, and where the pill rests
     let big_w = scene.measure(title, 36.0 * u) + 16.0 * u;
-    let from = Rect::new(12.0 * u, largetitle::TOP * u - offset.max(0.0) * 0.55 - 2.0 * u, big_w, 52.0 * u);
+    let from = Rect::new(col_x + 12.0 * u, largetitle::TOP * u - offset.max(0.0) * 0.55 - 2.0 * u, big_w, 52.0 * u);
     let small_w = scene.measure(title, 17.0 * u) + 44.0 * u;
     let to = Rect::new((w - small_w) * 0.5, (SAFE + 6.0) * u, small_w, 38.0 * u);
     let lerp = |a: f32, b: f32| a + (b - a) * e;
@@ -628,13 +637,13 @@ fn title(cx: &mut Ctx, _pad: f32, _cw: f32, _y: f32, head: &str, sub: &str) -> f
         let y = largetitle::TOP * u - cx.off.max(0.0) * 0.55 + (-cx.off).max(0.0);
         let sc = 1.0 + (-cx.off).max(0.0) / (400.0 * u);
         let col = [text[0], text[1], text[2], text[3] * a0];
-        cx.scene.label(Rect::new(20.0 * u, y, w - 40.0 * u, 48.0 * u * sc), TextStyle::new(36.0 * u * sc, col).bold(), head);
+        cx.scene.label(Rect::new(cx.col_x + 20.0 * u, y, w - 40.0 * u, 48.0 * u * sc), TextStyle::new(36.0 * u * sc, col).bold(), head);
     }
     let a = (1.0 - largetitle::collapse(cx.off, u) * 1.6).clamp(0.0, 1.0);
     if a > 0.0 {
         let y = (largetitle::TOP + 46.0) * u - cx.off.max(0.0) * 0.55 + (-cx.off).max(0.0);
         let col = [dim[0], dim[1], dim[2], dim[3] * a];
-        cx.scene.label(Rect::new(20.0 * u + cx.dx, y, w - 40.0 * u, 20.0 * u), TextStyle::new(13.0 * u, col).italic().align(Align::Left), sub);
+        cx.scene.label(Rect::new(cx.col_x + 20.0 * u + cx.dx, y, w - 40.0 * u, 20.0 * u), TextStyle::new(13.0 * u, col).italic().align(Align::Left), sub);
     }
     (largetitle::TOP + 84.0) * u
 }
@@ -700,7 +709,7 @@ impl SettingsApp {
 
         // glass editor: a live preview and three sliders; the keyboard follows at once
         y = section(cx, pad, y, "Glass");
-        let card_h = 104.0 * u + 3.0 * 52.0 * u + 52.0 * u;
+        let card_h = 104.0 * u + 5.0 * 52.0 * u + 52.0 * u;
         cx.card(Rect::new(pad, y, cw, card_h));
         let kh = 56.0 * u;
         let gap = 8.0 * u;
@@ -716,32 +725,51 @@ impl SettingsApp {
         }
         let base = y + 104.0 * u;
         let mut changed = false;
-        for i in 0..3 {
+        for i in 0..4 {
             let area = Rect::new(pad + 18.0 * u, base + i as f32 * 52.0 * u, cw - 36.0 * u, 44.0 * u);
             let mut sl = std::mem::replace(&mut self.sliders[i], Slider::new("", 0.0, 1.0, 0.0, 0));
             changed |= cx.slider(area, &mut sl);
             self.sliders[i] = sl;
         }
         if changed {
-            let v = [self.sliders[0].value, self.sliders[1].value, self.sliders[2].value].map(|x| x.round() as u8);
+            let v = [self.sliders[0].value, self.sliders[1].value, self.sliders[2].value, self.sliders[3].value].map(|x| x.round() as u8);
             settings::update(|s| {
                 s.frost = v[0];
                 s.bend = v[1];
                 s.shine = v[2];
+                s.round = v[3];
             });
         }
-        let reset = Rect::new(pad + cw - 12.0 * u - 90.0 * u, base + 3.0 * 52.0 * u + 8.0 * u, 90.0 * u, 32.0 * u);
-        cx.text(Rect::new(pad + 18.0 * u, base + 3.0 * 52.0 * u, cw * 0.55, 48.0 * u), 12.0, dim, Align::Left, "Applies instantly");
+        // style: clear liquid glass or frosted glass, for the keyboard and the app alike
+        let srow = Rect::new(pad + 18.0 * u, base + 4.0 * 52.0 * u + 6.0 * u, cw - 36.0 * u, 36.0 * u);
+        cx.text(Rect::new(srow.x, srow.y, srow.w * 0.4, srow.h), 14.0, text, Align::Left, "Style");
+        let sseg = Rect::new(srow.x + srow.w - 190.0 * u, srow.y + 2.0 * u, 190.0 * u, 32.0 * u);
+        if cx.tapped(sseg) {
+            let i = (((cx.tap.map_or(0.0, |t| t.0) - sseg.x) / sseg.w) * 2.0).floor().clamp(0.0, 1.0) as usize;
+            self.styleseg.selected = i;
+            settings::update(|s| s.style = i as u8);
+        }
+        let sseg_s = cx.screen(sseg);
+        self.styleseg.update(&[], sseg_s, cx.dt);
+        let mut strack = cx.pal.key_glass(sseg.h, [cx.pal.function[0], cx.pal.function[1], cx.pal.function[2], 0.45]);
+        strack.blur = 0.5;
+        self.styleseg.draw(&mut cx.scene.list, sseg_s, u, &strack, text);
+        let reset = Rect::new(pad + cw - 12.0 * u - 90.0 * u, base + 5.0 * 52.0 * u + 8.0 * u, 90.0 * u, 32.0 * u);
+        cx.text(Rect::new(pad + 18.0 * u, base + 5.0 * 52.0 * u, cw * 0.55, 48.0 * u), 12.0, dim, Align::Left, "Applies instantly");
         if cx.pill(reset, "Reset", false) {
             let d = settings::Settings::default();
             settings::update(|s| {
                 s.frost = d.frost;
                 s.bend = d.bend;
                 s.shine = d.shine;
+                s.round = d.round;
+                s.style = d.style;
             });
             self.sliders[0].value = d.frost as f32;
             self.sliders[1].value = d.bend as f32;
             self.sliders[2].value = d.shine as f32;
+            self.sliders[3].value = d.round as f32;
+            self.styleseg.selected = d.style as usize;
         }
         y += card_h + 20.0 * u;
 

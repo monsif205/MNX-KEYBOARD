@@ -173,7 +173,7 @@ impl GlassMaterial {
         Self {
             refraction: 22.0,
             dispersion: 0.03,
-            blur: 0.10,
+            blur: 0.40,
             specular: 0.85,
             saturation: 1.3,
             tint,
@@ -186,6 +186,20 @@ impl GlassMaterial {
             sheen: 0.0,
             ..Self::default()
         }
+    }
+
+    /// Frosted bars and pills: the content under them is strongly blurred, the edge barely bends.
+    pub fn ios_frosted(a: Appearance) -> Self {
+        let tint = match a {
+            Appearance::Light => [1.0, 1.0, 1.0, 0.38],
+            Appearance::Dark => [0.04, 0.04, 0.05, 0.34],
+        };
+        Self { refraction: 6.0, dispersion: 0.0, blur: 0.95, specular: 0.45, saturation: 1.2, tint, border: 0.12, edge_shade: 0.0, adapt: 0.0, zoom: 0.0, ior: 1.3, blur_falloff: 0.0, sheen: 0.0, ..Self::default() }
+    }
+
+    /// One entry point for app bars and keyboard: `style` 0 clear liquid, 1 frosted.
+    pub fn bar(a: Appearance, style: u8) -> Self {
+        if style == 1 { Self::ios_frosted(a) } else { Self::ios_clear(a) }
     }
 
     pub fn appearance(a: Appearance) -> Self {

@@ -1,0 +1,10 @@
+0036 - Landscape, frosted style, one glass for app and keyboard
+Landscape: MnxIme.kt never uses the fullscreen editor (onEvaluateFullscreenMode=false) and
+resets the keyboard view height on every rotation (fitHeight). Before, the height was set once
+at creation, so after rotating the keyboard kept the portrait height.
+Settings app: units from the short side, content in a centred column of at most 560 units.
+Glyph seams: every glyph bitmap has a 1 px transparent border, uv taken inside it.
+Glass: GlassMaterial::bar(appearance, style) is the single entry for app bars and pill;
+keys use palette.key_glass with the same style. Clear glass blur raised 0.10 -> 0.40.
+New setting style (0 liquid, 1 frosted: blur ~0.95, almost no bending) and round (key corners).
+Look page: Corners slider + Liquid/Frosted selector. Not yet checked on a device.

@@ -50,7 +50,28 @@ class MnxIme : InputMethodService(), SurfaceHolder.Callback, View.OnTouchListene
         nativeCreate()
     }
 
-    override fun onCreateInputView(): View = nativeView()
+    private var root: View? = null
+
+    override fun onCreateInputView(): View {
+        val v = nativeView()
+        root = v
+        return v
+    }
+
+    // never the full-screen editor in landscape: the keyboard stays a panel at the bottom
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    /** Same proportions as the layout: 360 x 280 in portrait, about half the screen in landscape. */
+    private fun fitHeight() {
+        val dm = resources.displayMetrics
+        val h = if (dm.widthPixels > dm.heightPixels) (dm.heightPixels * 0.52f).toInt() else (dm.widthPixels * 0.778f).toInt()
+        val child = (root as? android.view.ViewGroup)?.getChildAt(0) ?: return
+        val p = child.layoutParams ?: return
+        if (p.height != h) {
+            p.height = h
+            child.layoutParams = p
+        }
+    }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
@@ -64,6 +85,7 @@ class MnxIme : InputMethodService(), SurfaceHolder.Callback, View.OnTouchListene
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        fitHeight()
         nativeConfig()
     }
 
