@@ -364,36 +364,6 @@ fn light_dir3(l: vec4<f32>) -> vec3<f32> {
     return normalize(vec3<f32>(-l.xy, max(l.w, 0.35)));
 }
 
-// Solid icons for the selected tab: home and person are filled shapes, the
-// rest get a heavier stroke.
-fn icon_filled(id: u32, p: vec2<f32>) -> f32 {
-    switch id {
-        case 0u: {
-            let q = p.y + 0.9 - abs(p.x) * 0.95;
-            let roof = max(-q / 1.38, p.y - 0.02) - 0.04;
-            let body = sd_rrect(p - vec2<f32>(0.0, 0.46), vec2<f32>(0.62, 0.38), 0.07);
-            let door = sd_rrect(p - vec2<f32>(0.0, 0.58), vec2<f32>(0.17, 0.3), 0.05);
-            return max(min(roof, body), -door);
-        }
-        case 4u: {
-            let head = length(p - vec2<f32>(0.0, -0.42)) - 0.36;
-            let body = max(length(p - vec2<f32>(0.0, 1.0)) - 0.78, p.y - 0.86);
-            return min(head, body);
-        }
-        case 16u: {
-            let a = (0.7 * (p.x + 0.5) - 1.25 * (p.y + 0.7)) / 1.4326;
-            let b = (0.7 * (p.x + 0.5) + 1.25 * (p.y - 0.7)) / 1.4326;
-            return max(max(-0.5 - p.x, max(a, b)), -9.0) - 0.07;
-        }
-        case 17u: {
-            return min(sd_rrect(p - vec2<f32>(-0.34, 0.0), vec2<f32>(0.2, 0.68), 0.09), sd_rrect(p - vec2<f32>(0.34, 0.0), vec2<f32>(0.2, 0.68), 0.09));
-        }
-        default: {
-            return icon_field(id, p) - 0.045;
-        }
-    }
-}
-
 // p0: radius, kind, refraction px (glass thickness), dispersion
 // p1: blur, specular, saturation, rim band px
 // p2: hairline, edge shade, adaptive legibility, magnification
@@ -455,32 +425,25 @@ fn shade_glass(px: vec2<f32>, d: f32, n: vec2<f32>, coh: f32, tint: vec4<f32>, p
     c = mix(c, c * (tone / max(luma(c), 1e-3)), adapt);
     c = mix(c, tint.rgb, tint.a);
 
-    // light: 3D surface normal from the profile, two lights, Blinn highlights
+    // light: 3D surface normal from the profile, Blinn highlight
     let nrm = normalize(vec3<f32>(n * slope, 1.0));
     let view = vec3<f32>(0.0, 0.0, 1.0);
     let spec = p1.y * f.light.z;
-    let l1 = light_dir3(f.light);
-    let h1 = normalize(l1 + view);
-    var hl = pow(max(dot(nrm, h1), 0.0), 60.0) * spec;
-    if (f.light2.z > 0.001) {
-        let l2 = light_dir3(f.light2);
-        let h2 = normalize(l2 + view);
-        hl = hl + pow(max(dot(nrm, h2), 0.0), 60.0) * p1.y * f.light2.z;
-    }
-    c = c + vec3<f32>(1.0) * hl * 0.9 * step(0.02, s);
+    let h1 = normalize(light_dir3(f.light) + view);
+    let hl = pow(max(dot(nrm, h1), 0.0), 48.0) * spec;
+    c = c + vec3<f32>(1.0) * hl * 0.45 * step(0.02, s);
 
+    // iOS 26 edge: a fine bright line, strongest where the rim faces the
+    // light, a dimmer return on the far side, and a soft glow just inside
     let ld = normalize(f.light.xy + vec2<f32>(1e-5, 0.0));
     let front = max(dot(n, -ld), 0.0) * coh;
     let back = max(dot(n, ld), 0.0) * coh;
-    let rim_w = clamp(band * 0.10, 1.2, 3.5) * (0.6 + 0.4 * p1.y);
-    let rim = 1.0 - smoothstep(0.0, rim_w, -d);
-    let sheen = pow(s, 6.0);
-    c = c + vec3<f32>(1.0) * rim * (pow(front, 1.4) + 0.55 * pow(back, 2.0)) * spec;
-    c = c + vec3<f32>(1.0) * sheen * pow(front, 2.5) * 0.45 * spec;
-    c = c + vec3<f32>(1.0) * pow(s, 3.0) * 0.07 * spec;
+    let line = (1.0 - smoothstep(0.0, 1.35, -d)) * smoothstep(-0.6, 0.5, -d);
+    let lit = 0.16 + 0.78 * pow(front, 1.3) + 0.30 * pow(back, 1.6);
+    c = c + vec3<f32>(1.0) * line * lit * p2.x;
+    let glow = pow(s, 3.0) * (1.0 - smoothstep(0.0, 1.0, s) * 0.0);
+    c = c + vec3<f32>(1.0) * glow * (0.03 + 0.10 * pow(front, 1.5)) * p2.x;
     c = c * (1.0 - p2.y * pow(s, 4.0) * back * 0.30);
-    let caustic = smoothstep(0.55, 0.85, s) * (1.0 - smoothstep(0.85, 1.0, s)) * back;
-    c = c + vec3<f32>(1.0) * caustic * 0.16 * spec;
     c = c + vec3<f32>(1.0) * ring * 0.18;
 
     let tg = f.touch;
@@ -489,63 +452,37 @@ fn shade_glass(px: vec2<f32>, d: f32, n: vec2<f32>, coh: f32, tint: vec4<f32>, p
         let dd = length(px - tg.xy) / r;
         c = c + vec3<f32>(1.0) * tg.z * 0.22 / (1.0 + dd * dd * 3.0);
     }
-
-    // sheen: light falling from the top, strongest at the upper rim
-    let sh = p3.w;
-    if (sh > 0.001) {
-        let top = pow(1.0 - smoothstep(0.0, 0.62, vy), 1.6);
-        let lit = vec3<f32>(1.0);
-        c = mix(c, lit, top * sh * 0.55 * clamp(tint.a * 1.8 + 0.25, 0.0, 1.0));
-    }
-
-    // inner gloss: a thin bright line a little inside the edge, like the
-    // second ring of a thick glass lens
-    let gl = exp(-pow((-d - band * 0.2) / max(band * 0.035, 0.9), 2.0));
-    c = c + vec3<f32>(1.0) * gl * (0.35 * front + 0.2 * back + 0.04) * spec * 0.22 * coh;
-
-    // studio reflection: at the rim the glass mirrors two soft light strips
-    // and a sky gradient, placed by the (tilt driven) light direction
-    let rdir = n * min(abs(slope) * 0.6, 1.0);
-    let ax = dot(rdir, ld);
-    let strip = exp(-pow((ax + 0.55) * 4.5, 2.0)) + 0.55 * exp(-pow((ax - 0.62) * 6.0, 2.0));
-    let sky = 0.5 + 0.5 * clamp(-rdir.y, -1.0, 1.0);
-    let envc = vec3<f32>(0.92 + 0.08 * sky) * (strip * 0.9 + 0.12 * sky);
-    let fr = pow(s, 2.2) * (0.25 + 0.75 * clamp(abs(slope) * 0.3, 0.0, 1.0)) * coh;
-    c = c + envc * fr * spec * 0.55;
-
-    // spectral rim glints: each colour channel sees the light from a slightly
-    // different angle, so the ends of the highlight break into rainbow fringes
-    let rw = clamp(band * 0.075, 1.1, 3.2);
-    let rimm = (1.0 - smoothstep(0.0, rw, -d)) * smoothstep(-0.5, 0.8, -d) * coh;
-    if (rimm > 0.002) {
-        let sep = 0.22 + 0.7 * clamp(p0.w, 0.0, 1.0);
-        var g = vec3<f32>(0.0);
-        for (var ch = 0; ch < 3; ch = ch + 1) {
-            let a = (f32(ch) - 1.0) * sep;
-            let ca = cos(a);
-            let sa = sin(a);
-            let ldc = vec2<f32>(ld.x * ca - ld.y * sa, ld.x * sa + ld.y * ca);
-            g[ch] = pow(max(dot(n, -ldc), 0.0), 6.0) + 0.55 * pow(max(dot(n, ldc), 0.0), 8.0);
-        }
-        c = c + g * rimm * spec * 1.15;
-    }
-
-    // thick rim: a soft ring just inside the edge, bright on light glass and
-    // light grey on dark glass, stronger where the surface faces the light
-    let ring_w = clamp(band * 0.16, 2.0, 7.0);
-    let rim_ring = (1.0 - smoothstep(0.0, ring_w, -d)) * smoothstep(-0.5, 1.0, -d);
-    let lum_t = clamp(luma(tint.rgb) * tint.a + (1.0 - tint.a) * 0.5, 0.0, 1.0);
-    let rim_col = vec3<f32>(mix(0.66, 1.0, lum_t));
-    let face = 0.55 + 0.45 * max(dot(n, -ld), 0.0) + 0.25 * max(dot(n, ld), 0.0);
-    c = mix(c, rim_col, clamp(rim_ring * p2.x * face * 0.9, 0.0, 1.0));
-    let line = 1.0 - smoothstep(0.0, 1.0, -d);
-    c = mix(c, vec3<f32>(1.0), line * p2.x * 0.5);
-    if (f.time.w > 0.5) {
-        // see-through: the glass only adds its tint and light over the window behind it
-        let a = clamp(max(tint.a, max(c.r, max(c.g, c.b))), 0.0, 1.0) * cover;
-        return vec4<f32>(min(c * cover, vec3<f32>(a)), a);
-    }
     return vec4<f32>(c * cover, cover);
+}
+
+// Solid icons for the selected tab: home and person are filled shapes, the
+// rest get a heavier stroke.
+fn icon_filled(id: u32, p: vec2<f32>) -> f32 {
+    switch id {
+        case 0u: {
+            let q = p.y + 0.9 - abs(p.x) * 0.95;
+            let roof = max(-q / 1.38, p.y - 0.02) - 0.04;
+            let body = sd_rrect(p - vec2<f32>(0.0, 0.46), vec2<f32>(0.62, 0.38), 0.07);
+            let door = sd_rrect(p - vec2<f32>(0.0, 0.58), vec2<f32>(0.17, 0.3), 0.05);
+            return max(min(roof, body), -door);
+        }
+        case 4u: {
+            let head = length(p - vec2<f32>(0.0, -0.42)) - 0.36;
+            let body = max(length(p - vec2<f32>(0.0, 1.0)) - 0.78, p.y - 0.86);
+            return min(head, body);
+        }
+        case 16u: {
+            let a = (0.7 * (p.x + 0.5) - 1.25 * (p.y + 0.7)) / 1.4326;
+            let b = (0.7 * (p.x + 0.5) + 1.25 * (p.y - 0.7)) / 1.4326;
+            return max(max(-0.5 - p.x, max(a, b)), -9.0) - 0.07;
+        }
+        case 17u: {
+            return min(sd_rrect(p - vec2<f32>(-0.34, 0.0), vec2<f32>(0.2, 0.68), 0.09), sd_rrect(p - vec2<f32>(0.34, 0.0), vec2<f32>(0.2, 0.68), 0.09));
+        }
+        default: {
+            return icon_field(id, p) - 0.045;
+        }
+    }
 }
 
 // Text and icons on glass: colour pulled from the blurred backdrop, lifted

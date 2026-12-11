@@ -73,4 +73,21 @@ impl Segmented {
             list.text(r.x + (r.w - DrawList::text_width(s, label)) * 0.5, r.y + (r.h - 7.0 * s) * 0.5, s, c, label);
         }
     }
+
+    /// Same control with smooth system text instead of the bitmap font.
+    pub fn draw_smooth(&self, scene: &mut crate::glass::SceneInput, area: Rect, u: f32, track: &GlassMaterial, ink: [f32; 4]) {
+        let n = self.labels.len();
+        scene.list.glass(area, &GlassMaterial { radius: area.h * 0.5, band: area.h * 0.4, ..*track });
+        let lr = self.lens.rect(|i| Self::slot(area, n, u, i), n);
+        let lens = GlassMaterial { radius: lr.h * 0.5, band: lr.h * 0.5, refraction: lr.h * 0.6, blur: 0.0, tint: [1.0, 1.0, 1.0, 0.12], adapt: 0.0, ..*track };
+        scene.list.glass(lr, &lens);
+        let pos = self.lens.position();
+        for (i, label) in self.labels.iter().enumerate() {
+            let r = Self::slot(area, n, u, i);
+            let near = 1.0 - (pos - i as f32).abs().min(1.0);
+            let c = [ink[0], ink[1], ink[2], ink[3] * (0.62 + 0.38 * near)];
+            scene.label(Rect::new(r.x, r.y + (r.h - 20.0 * u) * 0.5, r.w, 22.0 * u), crate::text::TextStyle::new(15.0 * u, c).align(crate::text::Align::Center), label);
+        }
+    }
 }
+

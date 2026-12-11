@@ -130,17 +130,18 @@ impl GlassMaterial {
     /// light pouring from the top, thick white rim.
     pub fn ios_light() -> Self {
         Self {
-            blur: 0.3,
-            refraction: 26.0,
-            dispersion: 0.12,
-            saturation: 1.9,
-            specular: 1.2,
-            tint: [1.0, 1.0, 1.0, 0.40],
-            border: 0.7,
+            blur: 0.55,
+            refraction: 22.0,
+            dispersion: 0.0,
+            saturation: 1.7,
+            specular: 1.0,
+            tint: [1.0, 1.0, 1.0, 0.26],
+            border: 0.8,
             edge_shade: 0.0,
             adapt: 0.0,
-            sheen: 0.85,
+            sheen: 0.0,
             blur_falloff: 0.0,
+            band: 14.0,
             ..Self::default()
         }
     }
@@ -148,16 +149,18 @@ impl GlassMaterial {
     /// iOS dark bar: smoky glass, light grey rim, content shows through.
     pub fn ios_dark() -> Self {
         Self {
-            blur: 0.24,
-            refraction: 30.0,
-            dispersion: 0.1,
-            saturation: 1.15,
+            blur: 0.50,
+            refraction: 24.0,
+            dispersion: 0.0,
+            saturation: 1.5,
             specular: 1.0,
-            tint: [0.03, 0.035, 0.05, 0.50],
-            border: 0.55,
-            edge_shade: 0.4,
+            tint: [0.05, 0.05, 0.08, 0.32],
+            border: 0.75,
+            edge_shade: 0.25,
             adapt: 0.0,
-            sheen: 0.18,
+            sheen: 0.0,
+            blur_falloff: 0.0,
+            band: 14.0,
             ..Self::default()
         }
     }

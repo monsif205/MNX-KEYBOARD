@@ -1,0 +1,11 @@
+0037 - mnx-glass v2.0 merged into the keyboard repo
+Library 0018 (iOS 26 glass rebuild) delta ported, repo stays ahead elsewhere:
+- ui.wgsl: backdrop/lighting helpers and shade_glass replaced by the clean version (thin bright
+  edge, no studio strips, no caustic, no thick ring). Our icon tables and the Frame layout kept
+  (the new lib's extra `backdrop` field was NOT taken: the repo drives colours through Backdrop).
+- material.rs: ios_light / ios_dark retuned (blur 0.5, no dispersion, no sheen).
+- segmented.rs: draw_smooth (system text instead of bitmap font).
+- scene.wgsl not taken (repo palette backdrop with wallpaper/dim is richer).
+Workspace version 2.0.0, APK versionName 2.0.<build>, subtitle shows v2.0.
+Checked: cargo check, headless keyboard + settings, 0 validation errors. Not run on device.
+Release tags and versionName stay 0.1.N so the in-app updater matches; v2.0 is the library/app name.
