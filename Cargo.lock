@@ -348,7 +348,7 @@ dependencies = [
 
 [[package]]
 name = "glass-headless"
-version = "2.0.0"
+version = "0.2.1"
 dependencies = [
  "log",
  "mnx-glass",
@@ -567,7 +567,7 @@ dependencies = [
 
 [[package]]
 name = "mnx-glass"
-version = "2.0.0"
+version = "0.2.1"
 dependencies = [
  "android-activity",
  "android_logger",
@@ -584,7 +584,7 @@ dependencies = [
 
 [[package]]
 name = "mnx-keyboard"
-version = "2.0.0"
+version = "0.2.1"
 dependencies = [
  "android_logger",
  "jni",
@@ -598,7 +598,7 @@ dependencies = [
 
 [[package]]
 name = "mnx-keygen"
-version = "2.0.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "rand",

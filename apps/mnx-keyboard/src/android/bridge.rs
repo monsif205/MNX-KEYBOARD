@@ -131,8 +131,8 @@ pub extern "system" fn Java_com_mnx_keyboard_MnxIme_nativeView<'a>(mut env: EnvU
         let height = if w > h { (h as f32 * 0.52) as jint } else { (w as f32 * 0.778) as jint };
         // The service re-adds the returned view with WRAP_CONTENT height, which turns a bare SurfaceView
         // into a full-screen one. A FrameLayout root wraps its child, so the child's fixed height survives.
-        let root = env.new_object(jni_str!("android/widget/FrameLayout"), jni_sig!("(Landroid/content/Context;)V"), &[JValue::Object(&service)])?;
-        let params = env.new_object(jni_str!("android/widget/FrameLayout$LayoutParams"), jni_sig!("(II)V"), &[JValue::Int(-1), JValue::Int(height)])?;
+        let root = env.new_object(jni_str!("com/mnx/keyboard/MnxRoot"), jni_sig!("(Landroid/content/Context;)V"), &[JValue::Object(&service)])?;
+        let params = env.new_object(jni_str!("android/widget/FrameLayout$LayoutParams"), jni_sig!("(II)V"), &[JValue::Int(-1), JValue::Int(-1)])?;
         env.call_method(&root, jni_str!("addView"), jni_sig!("(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V"), &[JValue::Object(&view), JValue::Object(&params)])?;
         log::info!("keyboard view height {height}px (screen {w}x{h})");
         let _ = env.call_method(&service, jni_str!("applyBlur"), jni_sig!("(Z)V"), &[JValue::Bool(ok)]);

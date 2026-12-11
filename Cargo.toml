@@ -5,7 +5,7 @@ members = ["crates/mnx-glass", "apps/mnx-keyboard", "tools/glass-headless", "too
 
 [workspace.package]
 edition = "2021"
-version = "2.0.0"
+version = "0.2.1"
 license = "LicenseRef-MNX-Open-1.0"
 authors = ["Monsif biy"]
 publish = false

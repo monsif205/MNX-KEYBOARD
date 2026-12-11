@@ -13,8 +13,8 @@ use std::time::Duration;
 
 pub const REPO: &str = "monsif205/MNX-KEYBOARD";
 const APK: &str = "MNX-KEYBOARD.apk";
-/// Release tags look like `keyboard-v0.1.<build>`.
-const TAG_PREFIX: &str = "keyboard-v0.1.";
+/// Release tags look like `keyboard-v0.2.1.<build>`.
+const TAG_PREFIX: &str = "keyboard-v0.2.1.";
 pub const FILE_NAME: &str = "update.apk";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -183,7 +183,7 @@ pub fn download(state: Shared, rel: Release, dir: PathBuf) {
 mod tests {
     use super::*;
 
-    const SAMPLE: &str = r#"{"tag_name":"keyboard-v0.1.17","assets":[
+    const SAMPLE: &str = r#"{"tag_name":"keyboard-v0.2.1.17","assets":[
         {"name":"MNX-KEYBOARD.apk","browser_download_url":"https://github.com/x/y/releases/download/t/MNX-KEYBOARD.apk","size":4200000},
         {"name":"MNX-KEYBOARD.apk.sha256","browser_download_url":"https://github.com/x/y/releases/download/t/MNX-KEYBOARD.apk.sha256","size":90}]}"#;
 
@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn rejects_foreign_tags_and_missing_apk() {
         assert!(parse_latest(r#"{"tag_name":"v2","assets":[]}"#).is_none());
-        assert!(parse_latest(r#"{"tag_name":"keyboard-v0.1.3","assets":[]}"#).is_none());
-        assert_eq!(build_of_tag("keyboard-v0.1.9"), Some(9));
+        assert!(parse_latest(r#"{"tag_name":"keyboard-v0.2.1.3","assets":[]}"#).is_none());
+        assert_eq!(build_of_tag("keyboard-v0.2.1.9"), Some(9));
     }
 }

@@ -1,0 +1,10 @@
+0038 - Landscape: the root view sizes itself, version 0.2.1
+Cause hunt: the height of the keyboard view was fixed once (JNI) and patched on configuration
+callbacks, which can run before the display metrics change and are skipped when the system
+re-attaches the view. New MnxRoot (FrameLayout) computes its height in every onMeasure from the
+current screen: 0.778 x width in portrait, 0.52 x screen height in landscape. The SurfaceView child
+is MATCH_PARENT. MnxIme.fitHeight removed; proguard keeps MnxRoot (found only by JNI).
+onEvaluateFullscreenMode stays false.
+Version 0.2.1: workspace, versionName 0.2.1.<build>, release tag keyboard-v0.2.1.<run>,
+updater TAG_PREFIX keyboard-v0.2.1. (older 0.1 installs will not see these tags; install once by hand).
+Not run on device.

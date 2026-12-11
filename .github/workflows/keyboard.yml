@@ -150,7 +150,7 @@ jobs:
       # publishes a new GitHub Release named MNX-KEYBOARD with the APK attached.
       - name: Release tag
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
-        run: echo "TAG=keyboard-v0.1.${{ github.run_number }}" >> "$GITHUB_ENV"
+        run: echo "TAG=keyboard-v0.2.1.${{ github.run_number }}" >> "$GITHUB_ENV"
 
       - name: Publish release
         if: env.TAG != ''
