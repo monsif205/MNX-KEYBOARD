@@ -24,6 +24,8 @@ pub trait Host: Send + Sync {
     fn open_url(&self, _url: &str) {}
     /// Lets the person choose a picture; the app saves it as the keyboard photo.
     fn pick_wallpaper(&self) {}
+    /// Asks for the person's name (system dialog); the answer lands in `name.txt`.
+    fn ask_name(&self) {}
     /// Private folder (settings, logs, downloads).
     fn data_dir(&self) -> PathBuf;
 }

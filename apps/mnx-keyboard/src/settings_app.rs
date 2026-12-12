@@ -22,6 +22,8 @@ use mnx_glass::ui::{Icon, Rect, Scroll, Segmented, Slider, Tab, TabBar, TabEvent
 use std::sync::Arc;
 
 const THEMES: &[&str] = &["Auto", "Dark", "Light"];
+/// Dots that pick the demo scene (also the dominant colour of each scene).
+const DEMO_DOTS: [[f32; 4]; 4] = [[0.95, 0.40, 0.45, 1.0], [0.10, 0.55, 0.75, 1.0], [0.25, 0.85, 0.55, 1.0], [0.95, 0.90, 0.80, 1.0]];
 const STYLES: &[&str] = &["Liquid", "Frosted"];
 const BGS: &[&str] = &["Black", "Aurora", "Photo"];
 const TABS: &[Tab] = &[Tab { icon: Icon::Home, label: "Home" }, Tab { icon: Icon::Drop, label: "Look" }, Tab { icon: Icon::Sliders, label: "System" }, Tab { icon: Icon::Grid, label: "Logs" }];
@@ -43,6 +45,7 @@ const T_CACHE: usize = 1;
 const T_LOGS: usize = 2;
 const T_BLUR: usize = 3;
 const T_MOTION: usize = 4;
+const T_GREET: usize = 5;
 
 pub struct SettingsApp {
     host: Arc<dyn Host>,
@@ -52,13 +55,15 @@ pub struct SettingsApp {
     mode: Spring,
     mode_ready: bool,
     theme: Segmented,
-    toggles: [Toggle; 5],
-    sliders: [Slider; 4],
+    toggles: [Toggle; 6],
+    sliders: [Slider; 5],
     bgseg: Segmented,
     styleseg: Segmented,
     wall_dim: Slider,
     /// Waiting for the picture chooser: the photo file stamp before it opened.
     picking: Option<u64>,
+    /// The first-run name question was already considered.
+    name_checked: bool,
     updates: update::Shared,
     shown: State,
     enabled: bool,
@@ -105,12 +110,13 @@ impl SettingsApp {
             mode: Spring::new(0.0, 160.0, 20.0),
             mode_ready: false,
             theme: Segmented::new(THEMES, theme_index(s.theme)),
-            toggles: [Toggle::new(s.haptics), Toggle::new(s.cache), Toggle::new(s.logs), Toggle::new(s.blur), Toggle::new(s.motion)],
-            sliders: [Slider::new("Frost", 0.0, 100.0, s.frost as f32, 0), Slider::new("Bend", 0.0, 100.0, s.bend as f32, 0), Slider::new("Shine", 0.0, 100.0, s.shine as f32, 0), Slider::new("Corners", 0.0, 100.0, s.round as f32, 0)],
+            toggles: [Toggle::new(s.haptics), Toggle::new(s.cache), Toggle::new(s.logs), Toggle::new(s.blur), Toggle::new(s.motion), Toggle::new(s.greet)],
+            sliders: [Slider::new("Frost", 0.0, 100.0, s.frost as f32, 0), Slider::new("Bend", 0.0, 100.0, s.bend as f32, 0), Slider::new("Shine", 0.0, 100.0, s.shine as f32, 0), Slider::new("Corners", 0.0, 100.0, s.round as f32, 0), Slider::new("Tone", 0.0, 100.0, s.tone as f32, 0)],
             bgseg: Segmented::new(BGS, s.bg as usize),
             styleseg: Segmented::new(STYLES, s.style as usize),
             wall_dim: Slider::new("Dim", 0.0, 100.0, s.wall_dim as f32, 0),
             picking: None,
+            name_checked: false,
             updates: update::shared(),
             shown: State::Idle,
             refresh: false,
@@ -222,6 +228,14 @@ impl SettingsApp {
     }
 }
 
+/// Material of the floating bars and the pill: same style and tone as the keyboard keys.
+fn bar_mat(look: Appearance) -> GlassMaterial {
+    let set = settings::get();
+    let mut m = GlassMaterial::bar(look, set.style);
+    m.sheen = set.tone as f32 / 100.0;
+    m
+}
+
 fn version_text() -> String {
     if crate::BUILD == 0 {
         format!("v{} dev", crate::VERSION)
@@ -315,7 +329,8 @@ impl Ctx<'_> {
         let s = self.screen(r);
         let k = if self.pal.text[0] > 0.5 { 0.0 } else { 1.0 };
         let c = 0.0116 + (1.0 - 0.0116) * k;
-        self.scene.list.solid(s, radius * self.u, [c, c, c * 1.02, 1.0]);
+        // content layer: the floating glass (bar, pill) refracts the cards under it while they scroll
+        self.scene.content.solid(s, radius * self.u, [c, c, c * 1.02, 1.0]);
     }
 
     /// Bold text (numbers, headings).
@@ -408,6 +423,15 @@ impl GlassApp for SettingsApp {
                 settings::update(|s| s.bg = 2);
                 self.bgseg.selected = 2;
                 self.say("Keyboard photo is ready");
+            }
+        }
+        // first run: the name is asked one time only (system dialog, can be skipped)
+        if !self.name_checked && input.time > 0.8 {
+            self.name_checked = true;
+            let dir = self.host.data_dir();
+            if !settings::name_asked(&dir) && settings::name().is_empty() {
+                settings::mark_name_asked(&dir);
+                self.host.ask_name();
             }
         }
         let set = settings::get();
@@ -507,6 +531,7 @@ impl GlassApp for SettingsApp {
         scene.uniforms.time = [input.time, dt, 1.0, 0.0];
         scene.uniforms.light = [-0.5, -0.85, 1.0, 0.0];
         pal.backdrop.apply(&mut scene.uniforms);
+        scene.uniforms.backdrop[0] = if pal.text[0] < 0.5 { 1.0 } else { 0.0 };
         scene.uniforms.begin_group(0.0);
 
         let moving = self.slide.value.abs() > 0.02;
@@ -534,7 +559,7 @@ impl GlassApp for SettingsApp {
 
         // the title moves up into a small floating pill when the page scrolls
         let look_bar = if k > 0.5 { Appearance::Light } else { Appearance::Dark };
-        let pill_glass = GlassMaterial::bar(look_bar, settings::get().style);
+        let pill_glass = bar_mat(look_bar);
         // content never runs under the status bar; the pill sits just below it
         let safe = SAFE * u;
         cx.scene.list.solid(Rect::new(0.0, 0.0, w, safe), 0.0, [page_col[0], page_col[1], page_col[2], 1.0]);
@@ -543,7 +568,7 @@ impl GlassApp for SettingsApp {
         // floating tab bar above the page, and the toast above it
         // the bar uses the library's iOS glass: milky and bright on light, smoky on dark
         let look = if k > 0.5 { Appearance::Light } else { Appearance::Dark };
-        let bar_glass = GlassMaterial::bar(look, settings::get().style);
+        let bar_glass = bar_mat(look);
         self.tabs.draw(&mut cx.scene.list, bar_area, u, &bar_glass);
         if let Some((msg, t)) = &self.toast {
             let a = (*t / 0.4).clamp(0.0, 1.0);
@@ -603,10 +628,11 @@ fn float_bar(scene: &mut SceneInput, w: f32, col_x: f32, u: f32, offset: f32, ti
 }
 
 /// Entrance of the `i`-th block of a page: it rises into place, one after another.
-fn rise(enter: f32, i: usize, u: f32) -> f32 {
-    let t = ((enter - i as f32 * 0.06) / 0.55).clamp(0.0, 1.0);
+fn rise(enter: f32, _i: usize, u: f32) -> f32 {
+    // one plain settle for the whole page (no per-block stagger): everything drops together
+    let t = (enter / 0.45).clamp(0.0, 1.0);
     let e = 1.0 - (1.0 - t).powi(3);
-    (1.0 - e) * 26.0 * u
+    (1.0 - e) * 14.0 * u
 }
 
 fn rule(cx: &mut Ctx, x: f32, y: f32, w: f32) {
@@ -684,6 +710,32 @@ impl SettingsApp {
 
     // ---- Look ------------------------------------------------------------
 
+    /// Colourful scene for the demo, drawn in the content layer so the glass above really bends it.
+    fn demo_scene(&mut self, cx: &mut Ctx, r: Rect, which: usize) {
+        let u = cx.u;
+        // base colour, then three discs (x, y, radius as fractions of the card, colour)
+        let scenes: [([f32; 4], [(f32, f32, f32, [f32; 4]); 3]); 4] = [
+            ([0.09, 0.07, 0.20, 1.0], [(0.22, 0.35, 0.30, [0.90, 0.28, 0.40, 1.0]), (0.78, 0.65, 0.34, [0.95, 0.60, 0.20, 1.0]), (0.55, 0.25, 0.20, [0.25, 0.70, 0.95, 1.0])]),
+            ([0.02, 0.14, 0.26, 1.0], [(0.25, 0.60, 0.32, [0.05, 0.65, 0.80, 1.0]), (0.70, 0.30, 0.26, [0.85, 0.95, 1.00, 1.0]), (0.85, 0.75, 0.30, [0.10, 0.30, 0.70, 1.0])]),
+            ([0.02, 0.05, 0.09, 1.0], [(0.30, 0.40, 0.34, [0.15, 0.85, 0.50, 1.0]), (0.72, 0.55, 0.30, [0.50, 0.30, 0.90, 1.0]), (0.50, 0.80, 0.22, [0.10, 0.60, 0.80, 1.0])]),
+            ([0.93, 0.92, 0.88, 1.0], [(0.22, 0.40, 0.28, [0.90, 0.25, 0.25, 1.0]), (0.70, 0.35, 0.30, [0.20, 0.45, 0.90, 1.0]), (0.80, 0.80, 0.22, [0.98, 0.80, 0.15, 1.0])]),
+        ];
+        let (base, discs) = &scenes[which.min(3)];
+        let s = cx.screen(r);
+        cx.scene.content.solid(s, 22.0 * u, *base);
+        for (fx, fy, fr, col) in discs {
+            let rad = fr * r.h;
+            let c = cx.screen(Rect::new(r.x + fx * r.w - rad, r.y + fy * r.h - rad, 2.0 * rad, 2.0 * rad));
+            cx.scene.content.solid(c, rad.min(c.w * 0.5), *col);
+        }
+        // thin bars: the bending of straight lines under glass is the clearest sign of refraction
+        let ink = if which == 3 { [0.1, 0.1, 0.12, 0.55] } else { [1.0, 1.0, 1.0, 0.55] };
+        for k in 0..9 {
+            let x = r.x + (k as f32 + 0.5) * r.w / 9.0;
+            cx.scene.content.solid(cx.screen(Rect::new(x, r.y + 14.0 * u, 2.0 * u, r.h - 28.0 * u)), 0.0, ink);
+        }
+    }
+
     fn look_page(&mut self, cx: &mut Ctx, top: f32, pad: f32, cw: f32) -> f32 {
         let u = cx.u;
         let text = cx.pal.text;
@@ -707,41 +759,69 @@ impl SettingsApp {
         self.theme.draw(&mut cx.scene.list, seg_s, u, &track, text);
         y += ROW * u + 20.0 * u;
 
-        // glass editor: a live preview and three sliders; the keyboard follows at once
-        y = section(cx, pad, y, "Glass");
-        let card_h = 104.0 * u + 5.0 * 52.0 * u + 52.0 * u;
-        cx.card(Rect::new(pad, y, cw, card_h));
+        // demo: a scene under real glass; the keys use the same material as the keyboard
+        y = section(cx, pad, y, "Demo");
+        let demo_h = 176.0 * u;
+        let dr = Rect::new(pad, y, cw, demo_h);
+        let dm = settings::get().demo as usize;
+        self.demo_scene(cx, dr, dm);
         let kh = 56.0 * u;
         let gap = 8.0 * u;
         let n = 4.0;
         let kw = (cw - 24.0 * u - gap * (n - 1.0)) / n;
         let labels = ["q", "w", "e", "r"];
         for (i, l) in labels.iter().enumerate() {
-            let r = Rect::new(pad + 12.0 * u + i as f32 * (kw + gap), y + 24.0 * u, kw, kh);
+            let r = Rect::new(pad + 12.0 * u + i as f32 * (kw + gap), y + 20.0 * u, kw, kh);
             let m = cx.pal.key_glass(r.h, cx.pal.letter);
             let s = cx.screen(r);
             cx.scene.list.glass(s, &m);
             cx.scene.label(s, TextStyle::new(22.0 * u, text).align(Align::Center), l);
         }
-        let base = y + 104.0 * u;
+        // a wide pill and a round button, so bars and buttons are judged too
+        let pill = Rect::new(pad + 12.0 * u, y + 20.0 * u + kh + 12.0 * u, cw * 0.55, 44.0 * u);
+        let pm = cx.pal.key_glass(pill.h, cx.pal.function);
+        let ps = cx.screen(pill);
+        cx.scene.list.glass(ps, &pm);
+        cx.scene.label(ps, TextStyle::new(15.0 * u, text).align(Align::Center), "Glass pill");
+        // scene choice: four dots in the corner
+        let dot = 22.0 * u;
+        for k in 0..4usize {
+            let r = Rect::new(pad + cw - 12.0 * u - (4 - k) as f32 * (dot + 8.0 * u) + 8.0 * u, y + demo_h - dot - 14.0 * u, dot, dot);
+            if cx.tapped(r) {
+                settings::update(|s| s.demo = k as u8);
+            }
+            let sr = cx.screen(r);
+            let c = DEMO_DOTS[k];
+            if dm == k {
+                cx.scene.list.solid(Rect::new(sr.x - 3.0 * u, sr.y - 3.0 * u, dot + 6.0 * u, dot + 6.0 * u), (dot + 6.0 * u) * 0.5, [1.0, 1.0, 1.0, 0.9]);
+            }
+            cx.scene.list.solid(sr, dot * 0.5, c);
+        }
+        y += demo_h + 20.0 * u;
+
+        y = section(cx, pad, y, "Glass");
+        let base = y + 8.0 * u;
+        let card_h = 8.0 * u + 7.0 * 52.0 * u;
+        cx.card(Rect::new(pad, y, cw, card_h));
         let mut changed = false;
-        for i in 0..4 {
+        for i in 0..5 {
             let area = Rect::new(pad + 18.0 * u, base + i as f32 * 52.0 * u, cw - 36.0 * u, 44.0 * u);
             let mut sl = std::mem::replace(&mut self.sliders[i], Slider::new("", 0.0, 1.0, 0.0, 0));
             changed |= cx.slider(area, &mut sl);
             self.sliders[i] = sl;
         }
         if changed {
-            let v = [self.sliders[0].value, self.sliders[1].value, self.sliders[2].value, self.sliders[3].value].map(|x| x.round() as u8);
+            let v = [0, 1, 2, 3, 4].map(|i| self.sliders[i].value.round() as u8);
             settings::update(|s| {
                 s.frost = v[0];
                 s.bend = v[1];
                 s.shine = v[2];
                 s.round = v[3];
+                s.tone = v[4];
             });
         }
         // style: clear liquid glass or frosted glass, for the keyboard and the app alike
-        let srow = Rect::new(pad + 18.0 * u, base + 4.0 * 52.0 * u + 6.0 * u, cw - 36.0 * u, 36.0 * u);
+        let srow = Rect::new(pad + 18.0 * u, base + 5.0 * 52.0 * u + 6.0 * u, cw - 36.0 * u, 36.0 * u);
         cx.text(Rect::new(srow.x, srow.y, srow.w * 0.4, srow.h), 14.0, text, Align::Left, "Style");
         let sseg = Rect::new(srow.x + srow.w - 190.0 * u, srow.y + 2.0 * u, 190.0 * u, 32.0 * u);
         if cx.tapped(sseg) {
@@ -754,8 +834,8 @@ impl SettingsApp {
         let mut strack = cx.pal.key_glass(sseg.h, [cx.pal.function[0], cx.pal.function[1], cx.pal.function[2], 0.45]);
         strack.blur = 0.5;
         self.styleseg.draw(&mut cx.scene.list, sseg_s, u, &strack, text);
-        let reset = Rect::new(pad + cw - 12.0 * u - 90.0 * u, base + 5.0 * 52.0 * u + 8.0 * u, 90.0 * u, 32.0 * u);
-        cx.text(Rect::new(pad + 18.0 * u, base + 5.0 * 52.0 * u, cw * 0.55, 48.0 * u), 12.0, dim, Align::Left, "Applies instantly");
+        let reset = Rect::new(pad + cw - 12.0 * u - 90.0 * u, base + 6.0 * 52.0 * u + 8.0 * u, 90.0 * u, 32.0 * u);
+        cx.text(Rect::new(pad + 18.0 * u, base + 6.0 * 52.0 * u, cw * 0.55, 48.0 * u), 12.0, dim, Align::Left, "Applies instantly");
         if cx.pill(reset, "Reset", false) {
             let d = settings::Settings::default();
             settings::update(|s| {
@@ -763,15 +843,29 @@ impl SettingsApp {
                 s.bend = d.bend;
                 s.shine = d.shine;
                 s.round = d.round;
+                s.tone = d.tone;
                 s.style = d.style;
             });
-            self.sliders[0].value = d.frost as f32;
-            self.sliders[1].value = d.bend as f32;
-            self.sliders[2].value = d.shine as f32;
-            self.sliders[3].value = d.round as f32;
+            for (i, v) in [d.frost, d.bend, d.shine, d.round, d.tone].iter().enumerate() {
+                self.sliders[i].value = *v as f32;
+            }
             self.styleseg.selected = d.style as usize;
         }
         y += card_h + 20.0 * u;
+
+        y = section(cx, pad, y, "Welcome");
+        cx.card(Rect::new(pad, y, cw, 2.0 * ROW * u));
+        let r = Self::row(cx, pad, cw, y, 0, "Greet me by name");
+        if self.toggle_row(cx, r, T_GREET) {
+            let on = self.toggles[T_GREET].on;
+            settings::update(|s| s.greet = on);
+        }
+        let nm = settings::name();
+        let r = Self::row(cx, pad, cw, y, 1, if nm.is_empty() { "No name yet" } else { &nm });
+        if Self::pill_at(cx, r, 14.0, 96.0, if nm.is_empty() { "Add" } else { "Change" }, false) {
+            self.host.ask_name();
+        }
+        y += 2.0 * ROW * u + 20.0 * u;
 
         y = section(cx, pad, y, "Colours");
         let th_h = 64.0 * u;

@@ -11,6 +11,7 @@ struct Frame {
     shape_info: array<vec4<f32>, 16>,
     light2: vec4<f32>,
     ripple: vec4<f32>,
+    backdrop: vec4<f32>,
     fx: vec4<f32>,
 };
 
@@ -88,6 +89,20 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: Inst) -> VOut {
 fn sd_rrect(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
     let q = abs(p) - half + vec2<f32>(r);
     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// Apple continuous corner: superellipse of exponent 2.79 (ported idea from liquid-rust).
+fn sd_squircle(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+    let w = abs(p) - (half - vec2<f32>(r));
+    let g = max(w.x, w.y);
+    if (g > 0.0) {
+        let q = max(w, vec2<f32>(1e-4));
+        let n = 2.79;
+        let l = pow(pow(q.x, n) + pow(q.y, n), 1.0 / n);
+        let grad = pow(q / l, vec2<f32>(n - 1.0));
+        return (l - r) / length(grad);
+    }
+    return g - r;
 }
 
 // Surface normal of a rounded rect: the exact gradient of its distance
@@ -314,6 +329,36 @@ fn icon_field(id: u32, p: vec2<f32>) -> f32 {
 
 // ---- glass shading ------------------------------------------------------
 
+// Solid icons for the selected tab: home and person are filled shapes, the
+// rest get a heavier stroke.
+fn icon_filled(id: u32, p: vec2<f32>) -> f32 {
+    switch id {
+        case 0u: {
+            let q = p.y + 0.9 - abs(p.x) * 0.95;
+            let roof = max(-q / 1.38, p.y - 0.02) - 0.04;
+            let body = sd_rrect(p - vec2<f32>(0.0, 0.46), vec2<f32>(0.62, 0.38), 0.07);
+            let door = sd_rrect(p - vec2<f32>(0.0, 0.58), vec2<f32>(0.17, 0.3), 0.05);
+            return max(min(roof, body), -door);
+        }
+        case 4u: {
+            let head = length(p - vec2<f32>(0.0, -0.42)) - 0.36;
+            let body = max(length(p - vec2<f32>(0.0, 1.0)) - 0.78, p.y - 0.86);
+            return min(head, body);
+        }
+        case 16u: {
+            let a = (0.7 * (p.x + 0.5) - 1.25 * (p.y + 0.7)) / 1.4326;
+            let b = (0.7 * (p.x + 0.5) + 1.25 * (p.y - 0.7)) / 1.4326;
+            return max(max(-0.5 - p.x, max(a, b)), -9.0) - 0.07;
+        }
+        case 17u: {
+            return min(sd_rrect(p - vec2<f32>(-0.34, 0.0), vec2<f32>(0.2, 0.68), 0.09), sd_rrect(p - vec2<f32>(0.34, 0.0), vec2<f32>(0.2, 0.68), 0.09));
+        }
+        default: {
+            return icon_field(id, p) - 0.045;
+        }
+    }
+}
+
 fn backdrop(px: vec2<f32>, blur: f32) -> vec3<f32> {
     let uv = clamp(px * f.screen.zw, vec2<f32>(0.0), vec2<f32>(1.0));
     if (blur <= 0.001) {
@@ -368,121 +413,143 @@ fn light_dir3(l: vec4<f32>) -> vec3<f32> {
 // p1: blur, specular, saturation, rim band px
 // p2: hairline, edge shade, adaptive legibility, magnification
 // p3: profile, ior, blur falloff
-fn shade_glass(px: vec2<f32>, d: f32, n: vec2<f32>, coh: f32, tint: vec4<f32>, p0: vec4<f32>, p1: vec4<f32>, p2: vec4<f32>, p3: vec4<f32>, vy: f32) -> vec4<f32> {
+// Liquid Glass, after the liquid-rust shader (MIT/Apache): squircle bevel refracted by Snell's
+// law, frost, light/dark face tone, a lit crisp line and soft inner rim shadows.
+var<private> in_half: vec2<f32>;
+var<private> in_radius: f32;
+
+fn lq_erf(x: f32) -> f32 {
+    let c = clamp(x, -4.0, 4.0);
+    return tanh(c * (1.1283792 + 0.1003 * c * c));
+}
+
+fn lq_phi(x: f32, sigma: f32) -> f32 {
+    return 0.5 + 0.5 * lq_erf(x / (max(sigma, 1e-3) * 1.4142135));
+}
+
+fn lq_lum(c: vec3<f32>) -> f32 {
+    return dot(c, vec3<f32>(0.3, 0.59, 0.11));
+}
+
+fn lq_setlum(c: vec3<f32>, l: f32) -> vec3<f32> {
+    var x = c + vec3<f32>(l - lq_lum(c));
+    let lx = lq_lum(x);
+    let lo = min(min(x.r, x.g), x.b);
+    let hi = max(max(x.r, x.g), x.b);
+    if (lo < 0.0) {
+        x = vec3<f32>(lx) + (x - vec3<f32>(lx)) * lx / max(lx - lo, 1e-5);
+    }
+    if (hi > 1.0) {
+        x = vec3<f32>(lx) + (x - vec3<f32>(lx)) * (1.0 - lx) / max(hi - lx, 1e-5);
+    }
+    return x;
+}
+
+fn lq_tone(c: vec3<f32>, a: vec4<f32>, b: vec2<f32>) -> vec3<f32> {
+    var x = min(c + vec3<f32>(a.x), vec3<f32>(1.0));
+    x = mix(x, lq_setlum(x, a.y), a.z);
+    x = mix(x, vec3<f32>(1.0), a.w);
+    return mix(x, min(x, vec3<f32>(b.x)), b.y);
+}
+
+fn lq_slope(t: f32) -> f32 {
+    let u = 1.0 - t;
+    let u3 = u * u * u;
+    return u3 * pow(max(1.0 - u3 * u, 1e-5), -0.75);
+}
+
+fn lq_refract(slope: f32, eta: f32) -> f32 {
+    let th = atan(slope);
+    return tan(th - asin(clamp(sin(th) / eta, -1.0, 1.0)));
+}
+
+fn lq_frost(q: vec2<f32>, sigma: f32) -> vec3<f32> {
+    return backdrop(q, clamp(sigma / 14.0, 0.0, 1.0));
+}
+
+fn shade_glass(px: vec2<f32>, d: f32, n: vec2<f32>, coh: f32, tint: vec4<f32>, p0: vec4<f32>, p1: vec4<f32>, p2: vec4<f32>, p3: vec4<f32>, ctr: vec2<f32>, vy: f32) -> vec4<f32> {
     let cover = clamp(0.5 - d, 0.0, 1.0);
-    let band = max(p1.w, 1.0);
-    let t = clamp(-d / band, 0.0, 1.0);
-    let s = 1.0 - t;
-    let prof = u32(p3.x + 0.5);
-    let ior = max(p3.y, 1.0);
+    let pt = f.screen.x / 360.0;
+    let depth = max(p1.w, 1.0);
+    let t = clamp(-d / depth, 0.0, 1.0);
+    let sigma = p1.x * 14.0 * f.fx.y;
+    let reach = p0.z * f.fx.x;
+    let zoom = (ctr - px) * clamp(p2.w, 0.0, 0.9);
 
-    let slope = profile_slope(s, prof) * coh;
-    let bend = snell_bend(slope, ior);
-    let zoom = n * d * clamp(p2.w, 0.0, 0.9);
-    var shift = (n * (p0.z * f.fx.x * bend * 1.2) + zoom) * coh;
-
-    // press ripple: a ring of bent light running out from the finger
+    // ripple: a ring of bent light running out from the finger
     let rp = f.ripple;
-    var ring = 0.0;
+    var shift = zoom * coh;
     if (rp.w > 0.001) {
         let to = px - rp.xy;
         let dist = length(to);
-        let x = (dist - rp.z) / max(band * 0.6, 8.0);
-        ring = exp(-x * x) * rp.w;
-        shift = shift + to / max(dist, 1e-3) * ring * band * 0.35;
+        let x = (dist - rp.z) / max(depth * 0.6, 8.0);
+        shift = shift + to / max(dist, 1e-3) * exp(-x * x) * rp.w * depth * 0.35;
     }
 
-    let disp = clamp(p0.w * f.fx.w, 0.0, 1.5) * 0.6 * coh;
-    // frost rises toward the middle when falloff is set; the rim stays crisp
-    let blur = clamp((p1.x * (1.0 - p3.z * s * s) + p3.z * 0.35 * t * p1.x) * f.fx.y, 0.0, 1.0);
-
-    var c: vec3<f32>;
-    if (abs(bend) < 0.001 && p2.w < 0.001 && ring < 0.001) {
-        c = backdrop(px, blur);
-    } else if (disp < 0.002) {
-        c = backdrop(px + shift, blur);
+    var col: vec3<f32>;
+    if (t < 1.0 && reach > 0.0) {
+        let slope = lq_slope(t);
+        let off_g = reach * lq_refract(slope, 1.5);
+        let disp = p0.w * f.fx.w * 0.25;
+        if (disp > 0.001) {
+            let off_r = reach * lq_refract(slope, 1.5 - disp);
+            let off_b = reach * lq_refract(slope, 1.5 + disp);
+            col = vec3<f32>(lq_frost(px - n * off_r + shift, sigma).r, lq_frost(px - n * off_g + shift, sigma).g, lq_frost(px - n * off_b + shift, sigma).b);
+        } else {
+            col = lq_frost(px - n * off_g + shift, sigma);
+        }
     } else {
-        // each colour bends by its own index: red least, blue most
-        c = vec3<f32>(
-            backdrop(px + shift * (1.0 - disp * 0.5) - n * disp * band * 0.08 * abs(bend), blur).r,
-            backdrop(px + shift, blur).g,
-            backdrop(px + shift * (1.0 + disp * 0.5) + n * disp * band * 0.08 * abs(bend), blur).b,
-        );
+        col = lq_frost(px + shift, sigma);
     }
+    let l0 = luma(col);
+    col = mix(vec3<f32>(l0), col, p1.z);
 
-    // rim reflection: at grazing angles the bevel mirrors what lies outside it
-    let fres = pow(s, 3.0) * coh * (0.6 + 0.4 * clamp(abs(slope) * 0.25, 0.0, 1.0));
-    if (fres > 0.01) {
-        let outside = backdrop(px + n * band * 0.9, max(blur, 0.6));
-        c = mix(c, outside * 1.08 + vec3<f32>(0.02), clamp(fres * 0.45 * clamp(p1.y, 0.0, 2.0) * 0.5 * f.fx.z, 0.0, 1.0));
+    var g = pow(max(col, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
+    let cuv = clamp(ctr * f.screen.zw, vec2<f32>(0.0), vec2<f32>(1.0));
+    let bg = luma(pow(textureSampleLevel(blurred, lin, cuv, 0.0).rgb, vec3<f32>(1.0 / 2.2)));
+    if (p3.w > 0.001) {
+        let scheme_edge = select(1.2, -0.2, f.backdrop.x > 0.5);
+        let flip = mix(scheme_edge, 0.36, p2.z);
+        let lightness = smoothstep(flip - 0.06, flip + 0.06, bg);
+        let lt = lq_tone(g, vec4<f32>(0.0, 0.92, 0.3, 0.2), vec2<f32>(0.75, 0.1));
+        let dk = lq_tone(g, vec4<f32>(0.03, 0.25, 0.2, 0.0), vec2<f32>(0.0, 0.25));
+        g = mix(g, mix(dk, lt, lightness), clamp(p3.w, 0.0, 1.0));
     }
+    g = mix(g, pow(max(tint.rgb, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2)), tint.a);
 
-    let l0 = luma(c);
-    c = mix(vec3<f32>(l0), c, p1.z);
-    c = c * (1.0 - 0.18 * smoothstep(0.55, 1.0, l0)) + vec3<f32>(0.012);
-    let adapt = p2.z * t;
-    let tone = clamp(luma(c), 0.18, 0.42);
-    c = mix(c, c * (tone / max(luma(c), 1e-3)), adapt);
-    c = mix(c, tint.rgb, tint.a);
-
-    // light: 3D surface normal from the profile, Blinn highlight
-    let nrm = normalize(vec3<f32>(n * slope, 1.0));
-    let view = vec3<f32>(0.0, 0.0, 1.0);
-    let spec = p1.y * f.light.z;
-    let h1 = normalize(light_dir3(f.light) + view);
-    let hl = pow(max(dot(nrm, h1), 0.0), 48.0) * spec;
-    c = c + vec3<f32>(1.0) * hl * 0.45 * step(0.02, s);
-
-    // iOS 26 edge: a fine bright line, strongest where the rim faces the
-    // light, a dimmer return on the far side, and a soft glow just inside
+    // lit line, brightest where the edge faces the light
     let ld = normalize(f.light.xy + vec2<f32>(1e-5, 0.0));
-    let front = max(dot(n, -ld), 0.0) * coh;
-    let back = max(dot(n, ld), 0.0) * coh;
-    let line = (1.0 - smoothstep(0.0, 1.35, -d)) * smoothstep(-0.6, 0.5, -d);
-    let lit = 0.16 + 0.78 * pow(front, 1.3) + 0.30 * pow(back, 1.6);
-    c = c + vec3<f32>(1.0) * line * lit * p2.x;
-    let glow = pow(s, 3.0) * (1.0 - smoothstep(0.0, 1.0, s) * 0.0);
-    c = c + vec3<f32>(1.0) * glow * (0.03 + 0.10 * pow(front, 1.5)) * p2.x;
-    c = c * (1.0 - p2.y * pow(s, 4.0) * back * 0.30);
-    c = c + vec3<f32>(1.0) * ring * 0.18;
+    let facing = dot(n, ld);
+    let splay = 0.2;
+    let lit = splay + (1.0 - splay) * pow(max(facing, 0.0), 2.0);
+    let back = splay + (0.4 - splay) * pow(max(-facing, 0.0), 2.0);
+    let dir = select(back, lit, facing > 0.0);
+    let line = exp(d / (0.25 * pt * (1.0 + splay)));
+    let gl = lq_lum(g);
+    let vivid = vec3<f32>(gl) + (g - vec3<f32>(gl)) * 2.2;
+    g = mix(g, vivid * 1.45 + vec3<f32>(0.05), clamp(line * dir * p1.y * 0.3 * 2.5, 0.0, 1.0));
+
+    // soft inner rim light and shade (Figma inner shadows from Apple's kit)
+    let hs = in_half;
+    if (-d < 45.0 * pt) {
+        let o = 40.0 * pt;
+        let away = -ld * o;
+        let rr = in_radius;
+        let q = px - ctr;
+        let h1 = sd_squircle(q - away, hs, rr) - o;
+        let h2 = sd_squircle(q + away, hs, rr) - o;
+        let rims = lq_phi(h1, 5.0 * pt) + lq_phi(h2, 5.0 * pt);
+        g = g + vec3<f32>(p2.x * 0.2 * rims);
+        g = g - vec3<f32>(p2.y * lq_phi(h1, 15.0 * pt));
+    }
 
     let tg = f.touch;
     if (tg.z > 0.001) {
-        let r = max(tg.w, 1.0);
-        let dd = length(px - tg.xy) / r;
-        c = c + vec3<f32>(1.0) * tg.z * 0.22 / (1.0 + dd * dd * 3.0);
+        let dd = (px - tg.xy) / max(tg.w, 1.0);
+        g = g + vec3<f32>(0.22 * tg.z * exp(-dot(dd, dd))) * (1.0 - clamp(g, vec3<f32>(0.0), vec3<f32>(1.0)));
     }
+    let c = pow(max(g, vec3<f32>(0.0)), vec3<f32>(2.2));
     return vec4<f32>(c * cover, cover);
-}
-
-// Solid icons for the selected tab: home and person are filled shapes, the
-// rest get a heavier stroke.
-fn icon_filled(id: u32, p: vec2<f32>) -> f32 {
-    switch id {
-        case 0u: {
-            let q = p.y + 0.9 - abs(p.x) * 0.95;
-            let roof = max(-q / 1.38, p.y - 0.02) - 0.04;
-            let body = sd_rrect(p - vec2<f32>(0.0, 0.46), vec2<f32>(0.62, 0.38), 0.07);
-            let door = sd_rrect(p - vec2<f32>(0.0, 0.58), vec2<f32>(0.17, 0.3), 0.05);
-            return max(min(roof, body), -door);
-        }
-        case 4u: {
-            let head = length(p - vec2<f32>(0.0, -0.42)) - 0.36;
-            let body = max(length(p - vec2<f32>(0.0, 1.0)) - 0.78, p.y - 0.86);
-            return min(head, body);
-        }
-        case 16u: {
-            let a = (0.7 * (p.x + 0.5) - 1.25 * (p.y + 0.7)) / 1.4326;
-            let b = (0.7 * (p.x + 0.5) + 1.25 * (p.y - 0.7)) / 1.4326;
-            return max(max(-0.5 - p.x, max(a, b)), -9.0) - 0.07;
-        }
-        case 17u: {
-            return min(sd_rrect(p - vec2<f32>(-0.34, 0.0), vec2<f32>(0.2, 0.68), 0.09), sd_rrect(p - vec2<f32>(0.34, 0.0), vec2<f32>(0.2, 0.68), 0.09));
-        }
-        default: {
-            return icon_field(id, p) - 0.045;
-        }
-    }
 }
 
 // Text and icons on glass: colour pulled from the blurred backdrop, lifted
@@ -533,7 +600,7 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
         let half = in.rect.zw * 0.5;
         let r = clamp(in.p0.x, 0.0, min(half.x, half.y));
         let d = sd_rrect(in.px - in.rect.xy - half, half, r);
-        var cover = clamp(0.5 - d, 0.0, 1.0) * in.color.a;
+        let cover = clamp(0.5 - d, 0.0, 1.0) * in.color.a;
         if (cover <= 0.0) {
             discard;
         }
@@ -543,10 +610,7 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
         if (in.p0.z > 0.5) {
             c = textureSampleLevel(photo, lin, uv, 0.0).rgb;
         } else {
-            // atlas pictures keep their own alpha (emoji have transparent corners)
-            let t = textureSampleLevel(atlas, lin, uv, 0.0);
-            c = t.rgb;
-            cover = cover * t.a;
+            c = textureSampleLevel(atlas, lin, uv, 0.0).rgb;
         }
         c = c * in.color.rgb;
         return vec4<f32>(c * cover, cover);
@@ -569,13 +633,19 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
         if (fl.d > 1.0) {
             discard;
         }
-        return shade_glass(in.px, fl.d, fl.n, fl.coh, vec4<f32>(fl.color, in.color.a), in.p0, in.p1, in.p2, in.p3, clamp((in.px.y - in.rect.y) / max(in.rect.w, 1.0), 0.0, 1.0));
+        in_half = in.rect.zw * 0.5;
+        in_radius = min(in.p0.x * 1.3, min(in_half.x, in_half.y));
+        return shade_glass(in.px, fl.d, fl.n, fl.coh, vec4<f32>(fl.color, in.color.a), in.p0, in.p1, in.p2, in.p3, in.rect.xy + in.rect.zw * 0.5, clamp((in.px.y - in.rect.y) / max(in.rect.w, 1.0), 0.0, 1.0));
     }
 
     let half = in.rect.zw * 0.5;
-    let r = clamp(in.p0.x, 0.0, min(half.x, half.y));
+    var r = clamp(in.p0.x, 0.0, min(half.x, half.y));
     let lp = in.px - (in.rect.xy + half);
-    let d = sd_rrect(lp, half, r);
+    var d = sd_rrect(lp, half, r);
+    if (k == KIND_GLASS) {
+        r = min(r * 1.3, min(half.x, half.y));
+        d = sd_squircle(lp, half, r);
+    }
 
     if (k == KIND_SHADOW) {
         // fully under the glass it belongs to: nothing visible, skip blending
@@ -605,8 +675,10 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     }
 
     if (k == KIND_GLASS) {
+        in_half = half;
+        in_radius = r;
         let n = rrect_normal(lp, half, r, max(in.p1.w, 1.0));
-        return shade_glass(in.px, d, n.xy, n.z, in.color, in.p0, in.p1, in.p2, in.p3, clamp((in.px.y - in.rect.y) / max(in.rect.w, 1.0), 0.0, 1.0));
+        return shade_glass(in.px, d, n.xy, n.z, in.color, in.p0, in.p1, in.p2, in.p3, in.rect.xy + half, clamp((in.px.y - in.rect.y) / max(in.rect.w, 1.0), 0.0, 1.0));
     }
 
     let a = clamp(0.5 - d, 0.0, 1.0) * in.color.a;

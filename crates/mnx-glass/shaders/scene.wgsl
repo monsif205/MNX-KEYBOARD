@@ -13,6 +13,7 @@ struct Frame {
     shape_info: array<vec4<f32>, 16>,
     light2: vec4<f32>,
     ripple: vec4<f32>,
+    backdrop: vec4<f32>,
     fx: vec4<f32>,
     back: array<vec4<f32>, 7>,
 };

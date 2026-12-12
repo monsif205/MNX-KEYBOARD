@@ -42,11 +42,17 @@ pub struct Settings {
     pub style: u8,
     /// Key corner roundness, 0..=100.
     pub round: u8,
+    /// Face tone of the glass, 0 = clear water-like (default) .. 100 = full light/dark face.
+    pub tone: u8,
+    /// Greet the person by name on Home.
+    pub greet: bool,
+    /// Scene shown behind the demo glass on the Look page.
+    pub demo: u8,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, accent: 1, wall_dim: 30, frost: 35, bend: 50, shine: 50, style: 0, round: 50 }
+        Self { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, accent: 1, wall_dim: 30, frost: 35, bend: 50, shine: 50, style: 0, round: 50, tone: 0, greet: true, demo: 0 }
     }
 }
 
@@ -55,7 +61,7 @@ struct State {
     value: Settings,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { dir: None, value: Settings { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, accent: 1, wall_dim: 30, frost: 35, bend: 50, shine: 50, style: 0, round: 50 } });
+static STATE: Mutex<State> = Mutex::new(State { dir: None, value: Settings { theme: Theme::Auto, haptics: true, logs: true, cache: true, blur: true, motion: true, bg: 0, accent: 1, wall_dim: 30, frost: 35, bend: 50, shine: 50, style: 0, round: 50, tone: 0, greet: true, demo: 0 } });
 
 fn parse(text: &str) -> Settings {
     let mut s = Settings::default();
@@ -83,6 +89,9 @@ fn parse(text: &str) -> Settings {
             "shine" => s.shine = v.trim().parse().unwrap_or(50).min(100),
             "style" => s.style = v.trim().parse().unwrap_or(0).min(1),
             "round" => s.round = v.trim().parse().unwrap_or(50).min(100),
+            "tone" => s.tone = v.trim().parse().unwrap_or(0).min(100),
+            "greet" => s.greet = v.trim() != "0",
+            "demo" => s.demo = v.trim().parse().unwrap_or(0).min(3),
             _ => {}
         }
     }
@@ -95,7 +104,7 @@ fn render(s: &Settings) -> String {
         Theme::Dark => "dark",
         Theme::Light => "light",
     };
-    format!("theme={theme}\nhaptics={}\nlogs={}\ncache={}\nblur={}\nmotion={}\nbg={}\naccent={}\nwall_dim={}\nfrost={}\nbend={}\nshine={}\nstyle={}\nround={}\n", s.haptics as u8, s.logs as u8, s.cache as u8, s.blur as u8, s.motion as u8, s.bg, s.accent, s.wall_dim, s.frost, s.bend, s.shine, s.style, s.round)
+    format!("theme={theme}\nhaptics={}\nlogs={}\ncache={}\nblur={}\nmotion={}\nbg={}\naccent={}\nwall_dim={}\nfrost={}\nbend={}\nshine={}\nstyle={}\nround={}\ntone={}\ngreet={}\ndemo={}\n", s.haptics as u8, s.logs as u8, s.cache as u8, s.blur as u8, s.motion as u8, s.bg, s.accent, s.wall_dim, s.frost, s.bend, s.shine, s.style, s.round, s.tone, s.greet as u8, s.demo)
 }
 
 /// Loads the settings from `dir` (defaults when absent) and remembers the folder.
@@ -140,7 +149,7 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let s = Settings { theme: Theme::Dark, haptics: false, logs: true, cache: false, blur: false, motion: false, bg: 2, accent: 0, wall_dim: 55, frost: 70, bend: 20, shine: 90, style: 1, round: 80 };
+        let s = Settings { theme: Theme::Dark, haptics: false, logs: true, cache: false, blur: false, motion: false, bg: 2, accent: 0, wall_dim: 55, frost: 70, bend: 20, shine: 90, style: 1, round: 80, tone: 40, greet: false, demo: 2 };
         assert_eq!(parse(&render(&s)), s);
     }
 
@@ -148,4 +157,28 @@ mod tests {
     fn junk_falls_back_to_defaults() {
         assert_eq!(parse("???\nfoo=bar\n"), Settings::default());
     }
+}
+
+/// The name the person gave (file `name.txt`, written by the app's name dialog). Empty if none.
+pub fn name() -> String {
+    // read the file at most once a second, the frame loop calls this every frame
+    static CACHE: Mutex<(u64, String)> = Mutex::new((0, String::new()));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let Ok(mut c) = CACHE.lock() else { return String::new() };
+    if c.0 != now {
+        let dir = STATE.lock().ok().and_then(|s| s.dir.clone());
+        c.1 = dir.and_then(|d| std::fs::read_to_string(d.join("name.txt")).ok()).map(|t| t.trim().chars().take(24).collect()).unwrap_or_default();
+        c.0 = now;
+    }
+    c.1.clone()
+}
+
+/// True once the name dialog was shown (file `name_asked`); it is asked only one time.
+pub fn name_asked(dir: &std::path::Path) -> bool {
+    dir.join("name_asked").exists()
+}
+
+/// Remembers that the dialog was shown.
+pub fn mark_name_asked(dir: &std::path::Path) {
+    let _ = std::fs::write(dir.join("name_asked"), b"1");
 }

@@ -148,6 +148,27 @@ class MnxApp : Activity(), SurfaceHolder.Callback, View.OnTouchListener {
         }
     }
 
+    /** Called by Rust: asks for a name (or lets it be changed); saved to name.txt, empty text clears it. */
+    fun askName() {
+        runOnUiThread {
+            try {
+                val box = android.widget.EditText(this)
+                box.setSingleLine(true)
+                box.hint = "Your name"
+                box.setText(java.io.File(filesDir, "name.txt").takeIf { it.exists() }?.readText()?.trim() ?: "")
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("What should I call you?")
+                    .setMessage("Used for a short welcome in the app. You can turn it off or change it in Look.")
+                    .setView(box)
+                    .setPositiveButton("Save") { _, _ -> java.io.File(filesDir, "name.txt").writeText(box.text.toString().trim().take(24)) }
+                    .setNegativeButton("Skip", null)
+                    .show()
+            } catch (e: Throwable) {
+                Toast.makeText(this, "Could not ask for a name", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     /** Called by Rust: lets the person choose a picture for the keyboard background. */
     fun pickWallpaper() {
         runOnUiThread {

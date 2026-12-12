@@ -1,0 +1,19 @@
+0039 - Library 0019-0021 glass, Demo, welcome name, tone 0%
+Glass: shade_glass of the new library (0020: squircle bevel, Snell refraction with dispersion,
+frost, light/dark face tone chosen by scheme or backdrop, lit line, inner rim light) replaces ours.
+Ported: ui.wgsl glass code (our icon tables kept), Frame.backdrop (x = 1 for light themes, set
+from the palette in app.rs and settings_app.rs), uniforms.rs, scene.wgsl/blit.wgsl struct layout.
+Not taken: library scene.wgsl (our palette/wallpaper backdrop stays), photo wallpaper panels.
+Root cause of "no liquid glass" in the app: cards were drawn in the overlay layer, but glass only
+refracts the content layer. Cards are now drawn in the content layer (card_r), so the tab bar and
+the title pill refract them while they scroll.
+Tone: new setting tone 0..100, default 0 (water-like), replaces the old sheen coupling to shine;
+slider "Tone" on Look. Bars use the same style and tone (bar_mat).
+Demo (Look page): a scene (4 choices: dusk, ocean, aurora, paper) in the content layer with real
+glass keys and a pill over it, so every slider change is seen at once. A photo of his own can be
+added later the same way (image into the content layer).
+Page entrance: no per-block stagger any more; the page settles once, 14 units, ease-out.
+Welcome: name asked one time on first start (system dialog, Skip allowed), file name.txt in the
+private folder, marker name_asked. Settings greet (on by default) shows "Welcome, <name>" on Home;
+Look > Welcome has the switch and Add/Change name. Host::ask_name, Kotlin MnxApp.askName.
+Not run on device.

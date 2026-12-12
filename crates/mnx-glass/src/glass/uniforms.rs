@@ -24,6 +24,8 @@ pub struct FrameUniforms {
     pub light2: [f32; 4],
     /// press ripple: x, y px, ring radius px, strength
     pub ripple: [f32; 4],
+    /// backdrop: x = 0 dark scene .. 1 light scene (face tone of the glass)
+    pub backdrop: [f32; 4],
     /// live multipliers (see `GlassFx`): refraction, blur, reflection, dispersion
     pub fx: [f32; 4],
     /// backdrop palette, written by `Backdrop::apply` (all zero = original demo scene):
@@ -46,6 +48,7 @@ impl Default for FrameUniforms {
             shape_info: [[0.0; 4]; MAX_SHAPES],
             light2: [0.0; 4],
             ripple: [0.0; 4],
+            backdrop: [0.0; 4],
             fx: [1.0; 4],
             back: [[0.0; 4]; BACK_VEC4S],
         }

@@ -110,8 +110,8 @@ impl Palette {
         let radius = h * (0.10 + 0.40 * s.round as f32 / 100.0);
         if s.style == 1 {
             // frosted: heavy blur, almost no bending, thin rim
-            return GlassMaterial { radius, band: h * 0.06, refraction: h * 0.03 * bend, dispersion: 0.0, blur: 0.55 + 0.45 * frost, specular: 0.5 * shine, saturation: 1.15, tint, border: 0.35, edge_shade: 0.0, adapt: 0.0, profile: Profile::Squircle, sheen: 0.10 * shine, ..GlassMaterial::default() };
+            return GlassMaterial { radius, band: h * 0.06, refraction: h * 0.03 * bend, dispersion: 0.0, blur: 0.55 + 0.45 * frost, specular: 0.5 * shine, saturation: 1.15, tint, border: 0.35, edge_shade: 0.0, adapt: 0.0, profile: Profile::Squircle, sheen: s.tone as f32 / 100.0, ..GlassMaterial::default() };
         }
-        GlassMaterial { radius, band: h * (0.05 + 0.10 * bend), refraction: h * 0.10 * bend, dispersion: 0.025, blur: 0.04 + 0.30 * frost, specular: 0.9 * shine, saturation: 1.35, tint, border: 0.9, edge_shade: 0.0, adapt: 0.0, profile: Profile::Squircle, sheen: 0.30 * shine, ..GlassMaterial::default() }
+        GlassMaterial { radius, band: h * (0.05 + 0.10 * bend), refraction: h * 0.10 * bend, dispersion: 0.025, blur: 0.04 + 0.30 * frost, specular: 0.9 * shine, saturation: 1.35, tint, border: 0.9, edge_shade: 0.0, adapt: 0.0, profile: Profile::Squircle, sheen: s.tone as f32 / 100.0, ..GlassMaterial::default() }
     }
 }

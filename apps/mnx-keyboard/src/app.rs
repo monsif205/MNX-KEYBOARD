@@ -430,6 +430,7 @@ impl GlassApp for KeyboardApp {
         scene.uniforms.time = [0.0, dt, 1.0, 0.0];
         scene.uniforms.light = [-0.5, -0.85, 1.0, 0.0];
         pal.backdrop.apply(&mut scene.uniforms);
+        scene.uniforms.backdrop[0] = if pal.text[0] < 0.5 { 1.0 } else { 0.0 };
         let touching = !input.touches.is_empty() || self.pointers.iter().any(|p| p.is_some());
         self.gov.update(input.stats.gpu_ms.unwrap_or(dt * 1000.0), dt);
         let goal = if touching { GlassFx { refraction: 1.25, blur: 1.0, reflection: 1.3, dispersion: 1.2 } } else { GlassFx::default() };

@@ -230,6 +230,13 @@ impl Host for AndroidHost {
         });
     }
 
+    fn ask_name(&self) {
+        self.run((), "ask_name", |env, act| {
+            env.call_method(act, jni_str!("askName"), jni_sig!("()V"), &[])?;
+            Ok(())
+        });
+    }
+
     fn data_dir(&self) -> PathBuf {
         self.data.clone()
     }

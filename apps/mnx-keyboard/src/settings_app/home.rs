@@ -18,7 +18,9 @@ impl SettingsApp {
         let text = cx.pal.text;
         let dim = cx.dim();
         let ver = version_text();
-        let mut y = title(cx, pad, cw, top, "MNX Keyboard", &format!("Liquid glass keyboard  {ver}  -  by Monsif biy"));
+        let nm = if settings::get().greet { settings::name() } else { String::new() };
+        let sub = if nm.is_empty() { format!("Liquid glass keyboard  {ver}  -  by Monsif biy") } else { format!("Welcome, {nm}  -  {ver}") };
+        let mut y = title(cx, pad, cw, top, "MNX Keyboard", &sub);
 
         // ---- status card with floating keys (flat surface, accent only on the button and ring)
         cx.shift = rise(self.enter, 0, u);
