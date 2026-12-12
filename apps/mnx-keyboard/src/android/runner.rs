@@ -85,6 +85,25 @@ impl Drop for Live {
     }
 }
 
+extern "C" {
+    fn mallopt(param: i32, value: i32) -> i32;
+}
+
+/// Gives freed heap pages back to the system (bionic: M_PURGE) after the GPU was released.
+fn purge_heap() {
+    // SAFETY: plain libc call with constant arguments.
+    unsafe {
+        mallopt(-101, 0);
+    }
+}
+
+/// One log line with the process memory split (anonymous heap, mapped files, shared/GPU buffers).
+fn mem_line(tag: &str) {
+    let t = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
+    let get = |k: &str| t.lines().find_map(|l| l.strip_prefix(k)).and_then(|v| v.split_whitespace().next()).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0) / 1024;
+    log::info!("mem {tag}: rss {} MB (anon {} MB, file {} MB, shmem {} MB), pss {} MB", get("Rss:"), get("Pss_Anon:"), get("Pss_File:"), get("Pss_Shmem:"), get("Pss:"));
+}
+
 /// Runs until `Stop` arrives or every sender is dropped.
 pub fn run(rx: Receiver<Msg>, mut app: Box<dyn Hosted>, platform: Box<dyn Platform>, cfg: GlassConfig) {
     let mut live: Option<Live> = None;
@@ -105,6 +124,8 @@ pub fn run(rx: Receiver<Msg>, mut app: Box<dyn Hosted>, platform: Box<dyn Platfo
         if !visible && live.is_some() && hidden_since.is_some_and(|t| t.elapsed() >= HIDE_RELEASE) {
             live = None;
             hidden_since = None;
+            purge_heap();
+            mem_line("keyboard hidden, gpu released");
         }
         let first = if block && !visible && live.is_some() {
             match rx.recv_timeout(HIDE_RELEASE) {
@@ -130,6 +151,7 @@ pub fn run(rx: Receiver<Msg>, mut app: Box<dyn Hosted>, platform: Box<dyn Platfo
                         Ok(l) => {
                             stats.gpu_name = l.gpu.core.name.clone();
                             live = Some(l);
+                            mem_line("gpu ready");
                         }
                         Err(e) => log::error!("gpu init: {e}"),
                     }

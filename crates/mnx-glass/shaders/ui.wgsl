@@ -607,13 +607,17 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
         let lp = clamp((in.px - in.rect.xy) / in.rect.zw, vec2<f32>(0.0), vec2<f32>(1.0));
         let uv = mix(in.p1.xy, in.p1.zw, lp);
         var c: vec3<f32>;
+        var cv = cover;
         if (in.p0.z > 0.5) {
             c = textureSampleLevel(photo, lin, uv, 0.0).rgb;
         } else {
-            c = textureSampleLevel(atlas, lin, uv, 0.0).rgb;
+            // atlas pictures (emoji) are straight-alpha: transparent pixels must stay transparent
+            let t = textureSampleLevel(atlas, lin, uv, 0.0);
+            c = t.rgb;
+            cv = cover * t.a;
         }
         c = c * in.color.rgb;
-        return vec4<f32>(c * cover, cover);
+        return vec4<f32>(c * cv, cv);
     }
 
     if (k == KIND_ICON) {

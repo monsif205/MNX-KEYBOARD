@@ -1,0 +1,11 @@
+0040 - Emoji black boxes, memory probe
+Device screenshot: every emoji sat on a black square over the photo. Cause: the image shader
+(KIND_IMAGE) ignored the atlas alpha and used only the shape coverage. Atlas pictures are
+straight-alpha RGBA from the system font, so the atlas path now multiplies coverage by the texel
+alpha. (Headless never showed it because its backdrop is black.)
+Memory: the lexicon is static text (370 KB) and the atlas is 1024^2, so the 150 MB is mostly the
+phone's Vulkan driver and the process, not our heap. Instead of guessing, the runner logs one line
+"mem <tag>: rss / anon / file / shmem / pss" from smaps_rollup when the GPU is ready and when it is
+released after the keyboard is hidden, and calls mallopt(M_PURGE) after the release to give heap
+pages back. Next step: read these lines in Logs on the device and cut the biggest part.
+Not run on device (android module does not compile on the host).
